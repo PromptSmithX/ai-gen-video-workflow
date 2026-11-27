@@ -2,9 +2,34 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PodError } from '@shared/errors';
-import type { ConceptDescription, ConceptWeights, CreativePlan } from '@shared/concepts';
-import { CALENDAR_AI_TEMPLATE_ID, CALENDAR_TWO_CLIP_TEMPLATE_ID, type PromptTemplate, type PromptTemplateSummary } from '@shared/prompt';
+import {
+  CONCEPT_TEMPLATE_ID,
+  ConceptWeightsSchema,
+  type ConceptDescription,
+  type ConceptModeSummary,
+  type ConceptWeights,
+  type CreativePlan,
+} from '@shared/concepts';
+import {
+  CALENDAR_AI_TEMPLATE_ID,
+  CALENDAR_TWO_CLIP_TEMPLATE_ID,
+  type PromptTemplate,
+  type PromptTemplateSummary,
+  type RenderedPrompt,
+} from '@shared/prompt';
 import type { PromptService, RenderArgs } from '@shared/services';
+import {
+  checkConceptPlan,
+  composeConceptBody,
+  createRng,
+  describePlan,
+  loadConceptLibrary,
+  nextSeed,
+  planConcept,
+  randomSeed,
+  validatePlanStructure,
+  type LoadedConceptLibrary,
+} from './concepts';
 import { parseFrontmatter, serializeFrontmatter } from './frontmatter';
 import { validatePrompt } from './quality';
 import { renderPrompt } from './renderer';
@@ -13,11 +38,14 @@ export interface CreatePromptServiceOptions {
   builtinDir: string;
   adminDir: string;
   companyMasterPath?: string | null;
+  conceptLibraryDir?: string | null;
+  conceptHistory?: () => CreativePlan[];
 }
 
 export interface PromptServiceInstance extends PromptService {
   readonly companyFileWarning?: string | null;
   readonly hasCompanyWarning: boolean;
+  readonly conceptLibraryWarning: string | null;
 }
 
 type StoredTemplate = PromptTemplate;
@@ -46,14 +74,32 @@ function persistDefaultSelection(adminDir: string, id: string, version: string):
   fs.writeFileSync(defaultPath, JSON.stringify(defaults, null, 2), 'utf8');
 }
 
+function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weights: ConceptWeights | null): string {
+  const lines: string[] = [manifest.title, manifest.version];
+
+  for (const mode of manifest.modes) {
+    const effectiveWeight = weights?.[mode.id] ?? mode.weight;
+    const desc = mode.preset
+      ? `preset ${mode.preset.templateId}`
+      : `${mode.scripts.length} ${mode.scripts.length === 1 ? 'script' : 'scripts'}`;
+    lines.push(`${mode.label} · weight: ${effectiveWeight} · risk: ${mode.risk} · ${desc}`);
+  }
+
+  lines.push('Edit the library files, not this text.');
+  return lines.join('\n');
+}
+
 /**
  * Creates the PromptService manager for loading, rendering, versioning,
  * and validating prompt templates.
  */
 export function createPromptService(opts: CreatePromptServiceOptions): PromptServiceInstance {
-  const { builtinDir, adminDir, companyMasterPath } = opts;
+  const { builtinDir, adminDir, companyMasterPath, conceptLibraryDir, conceptHistory } = opts;
   const templates: StoredTemplate[] = [];
   let companyFileWarning: string | null = null;
+  let conceptLibraryWarning: string | null = null;
+  let loadedLib: LoadedConceptLibrary | null = null;
+  let conceptWeights: ConceptWeights | null = null;
 
   // 1. Load built-in templates from <builtinDir>/master/*.md or <builtinDir>/*.md
   const masterDir = path.join(builtinDir, 'master');
@@ -223,6 +269,65 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     }
   }
 
+  // 5. Load concept library
+  if (conceptLibraryDir !== undefined) {
+    if (conceptLibraryDir !== null) {
+      const res = loadConceptLibrary(conceptLibraryDir);
+      if ('library' in res) {
+        loadedLib = res.library;
+      } else {
+        conceptLibraryWarning = res.warning;
+      }
+    }
+  } else {
+    // undefined means <builtinDir>/company/concepts/tshirt if its library.json exists,
+    // else <builtinDir>/concepts/tshirt if that one exists.
+    // A company library that exists but fails to load gives no concept template plus the warning.
+    // It must never fall back to the placeholder.
+    const companyDir = path.join(builtinDir, 'company', 'concepts', 'tshirt');
+    const placeholderDir = path.join(builtinDir, 'concepts', 'tshirt');
+
+    if (fs.existsSync(path.join(companyDir, 'library.json'))) {
+      const res = loadConceptLibrary(companyDir);
+      if ('library' in res) {
+        loadedLib = res.library;
+      } else {
+        conceptLibraryWarning = res.warning;
+      }
+    } else if (fs.existsSync(path.join(placeholderDir, 'library.json'))) {
+      const res = loadConceptLibrary(placeholderDir);
+      if ('library' in res) {
+        loadedLib = res.library;
+      } else {
+        conceptLibraryWarning = res.warning;
+      }
+    }
+  }
+
+  function isModeAvailable(modeId: string): boolean {
+    if (!loadedLib) return false;
+    const mode = loadedLib.manifest.modes.find((m) => m.id === modeId);
+    if (!mode) return false;
+    if (mode.preset) {
+      return templates.some((t) => t.id === mode.preset!.templateId);
+    }
+    return true;
+  }
+
+  function getPresetBody(modeId: string): string | null {
+    if (!loadedLib) return null;
+    const mode = loadedLib.manifest.modes.find((m) => m.id === modeId);
+    if (!mode?.preset) return null;
+    try {
+      const target =
+        templates.find((t) => t.id === mode.preset!.templateId && t.isDefault) ??
+        templates.find((t) => t.id === mode.preset!.templateId);
+      return target?.body ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   // Helper to load category snippet with path traversal defense
   function loadCategorySnippet(group: string): string | undefined {
     const safeGroupPattern = /^[a-z0-9-]{1,64}$/;
@@ -259,10 +364,13 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     get hasCompanyWarning() {
       return companyFileWarning !== null;
     },
+    get conceptLibraryWarning() {
+      return conceptLibraryWarning;
+    },
 
     listTemplates(): PromptTemplateSummary[] {
       // Return summaries sorted by id, then by version
-      return templates
+      const list: PromptTemplateSummary[] = templates
         .map((t) => ({
           id: t.id,
           version: t.version,
@@ -279,9 +387,57 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           }
           return a.version.localeCompare(b.version, undefined, { numeric: true });
         });
+
+      if (loadedLib) {
+        const conceptModes: ConceptModeSummary[] = loadedLib.manifest.modes.map((mode) => ({
+          id: mode.id,
+          label: mode.label,
+          risk: mode.risk,
+          defaultWeight: mode.weight,
+          weight: conceptWeights?.[mode.id] ?? mode.weight,
+          available: isModeAvailable(mode.id),
+        }));
+
+        list.push({
+          id: CONCEPT_TEMPLATE_ID,
+          version: loadedLib.manifest.version,
+          title: loadedLib.manifest.title,
+          isPlaceholder: loadedLib.manifest.placeholder,
+          source: loadedLib.manifest.placeholder ? 'builtin' : 'company',
+          isDefault: true,
+          createdAt: null,
+          note: loadedLib.manifest.note ?? null,
+          conceptModes,
+        });
+      }
+
+      return list;
     },
 
     getTemplate(id: string, version?: string): PromptTemplate {
+      if (id === CONCEPT_TEMPLATE_ID) {
+        if (!loadedLib) {
+          throw new PodError('TEMPLATE_NOT_FOUND', `Template "${id}" was not found`);
+        }
+        if (version && version !== loadedLib.manifest.version) {
+          throw new PodError(
+            'TEMPLATE_NOT_FOUND',
+            `Template "${id}" (version: ${version}) was not found`,
+          );
+        }
+        return {
+          id: CONCEPT_TEMPLATE_ID,
+          version: loadedLib.manifest.version,
+          title: loadedLib.manifest.title,
+          isPlaceholder: loadedLib.manifest.placeholder,
+          source: loadedLib.manifest.placeholder ? 'builtin' : 'company',
+          isDefault: true,
+          createdAt: null,
+          note: loadedLib.manifest.note ?? null,
+          body: generateOverviewBody(loadedLib.manifest, conceptWeights),
+        };
+      }
+
       let target: StoredTemplate | undefined;
       if (version) {
         target = templates.find((t) => t.id === id && t.version === version);
@@ -310,7 +466,260 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       };
     },
 
-    render(args: RenderArgs) {
+    render(args: RenderArgs): RenderedPrompt {
+      if (args.templateId === CONCEPT_TEMPLATE_ID) {
+        // 1. With no library, return errors: ['Concept library is not loaded'] and text: ''.
+        if (!loadedLib) {
+          return {
+            text: '',
+            chars: 0,
+            maxChars: args.maxChars,
+            templateId: CONCEPT_TEMPLATE_ID,
+            templateVersion: args.templateVersion ?? 'unknown',
+            isPlaceholder: true,
+            quality: { passed: false, checks: [] },
+            errors: ['Concept library is not loaded'],
+          };
+        }
+
+        // 2. When args.concept.plan is given, run validatePlanStructure.
+        // If any check fails, return text: '', errors: ['Concept plan is no longer valid — refresh the preview'],
+        // and concept with those checks. Never re-plan a supplied plan.
+        if (args.concept?.plan) {
+          const plan = args.concept.plan;
+          const structureChecks = validatePlanStructure(loadedLib, plan, isModeAvailable);
+          if (structureChecks.some((c) => !c.passed)) {
+            return {
+              text: '',
+              chars: 0,
+              maxChars: args.maxChars,
+              templateId: CONCEPT_TEMPLATE_ID,
+              templateVersion: loadedLib.manifest.version,
+              isPlaceholder: loadedLib.manifest.placeholder,
+              quality: { passed: false, checks: [] },
+              errors: ['Concept plan is no longer valid — refresh the preview'],
+              concept: {
+                plan,
+                ...describePlan(loadedLib, plan),
+                checks: {
+                  passed: false,
+                  checks: structureChecks,
+                },
+              },
+            };
+          }
+
+          // Plan is supplied and valid: compose and render directly, never re-plan.
+          const presetBody = getPresetBody(plan.modeId);
+          const body = composeConceptBody(loadedLib, plan, presetBody);
+          const categorySnippet = loadCategorySnippet(args.categoryGroup);
+
+          const rendered = renderPrompt({
+            templateId: CONCEPT_TEMPLATE_ID,
+            templateVersion: loadedLib.manifest.version,
+            templateBody: body,
+            isPlaceholder: loadedLib.manifest.placeholder,
+            variables: args.variables,
+            categorySnippet,
+            maxChars: args.maxChars,
+            supportsDuration: args.supportsDuration,
+            supportsAspectRatio: args.supportsAspectRatio,
+          });
+
+          const checkReport = checkConceptPlan(loadedLib, plan, {
+            text: rendered.text,
+            maxChars: args.maxChars,
+            quality: rendered.quality,
+            isModeAvailable,
+          });
+
+          if (!checkReport.passed) {
+            const failedIds = checkReport.checks
+              .filter((c) => !c.passed)
+              .map((c) => c.id)
+              .join(', ');
+            rendered.errors.push(`CONCEPT_CHECK_FAILED: ${failedIds}`);
+          }
+
+          return {
+            ...rendered,
+            templateId: CONCEPT_TEMPLATE_ID,
+            templateVersion: loadedLib.manifest.version,
+            isPlaceholder: loadedLib.manifest.placeholder,
+            concept: {
+              plan,
+              ...describePlan(loadedLib, plan),
+              checks: checkReport,
+            },
+          };
+        }
+
+        // 3. Otherwise plan with inputs: seed, history, weights, forceModeId
+        const seed = args.concept?.seed ?? randomSeed();
+        const history = conceptHistory?.() ?? [];
+        const planResult = planConcept(loadedLib, {
+          seed,
+          history,
+          weights: conceptWeights,
+          forceModeId: args.concept?.forceModeId,
+          isModeAvailable,
+        });
+
+        if ('error' in planResult) {
+          return {
+            text: '',
+            chars: 0,
+            maxChars: args.maxChars,
+            templateId: CONCEPT_TEMPLATE_ID,
+            templateVersion: loadedLib.manifest.version,
+            isPlaceholder: loadedLib.manifest.placeholder,
+            quality: { passed: false, checks: [] },
+            errors: [planResult.error],
+          };
+        }
+
+        let currentPlan = planResult;
+        const body = composeConceptBody(loadedLib, currentPlan, getPresetBody(currentPlan.modeId));
+        const categorySnippet = loadCategorySnippet(args.categoryGroup);
+
+        let rendered = renderPrompt({
+          templateId: CONCEPT_TEMPLATE_ID,
+          templateVersion: loadedLib.manifest.version,
+          templateBody: body,
+          isPlaceholder: loadedLib.manifest.placeholder,
+          variables: args.variables,
+          categorySnippet,
+          maxChars: args.maxChars,
+          supportsDuration: args.supportsDuration,
+          supportsAspectRatio: args.supportsAspectRatio,
+        });
+
+        let checkReport = checkConceptPlan(loadedLib, currentPlan, {
+          text: rendered.text,
+          maxChars: args.maxChars,
+          quality: rendered.quality,
+          isModeAvailable,
+        });
+
+        // 6. If the plan was planned here (not supplied, not forced) and the checks fail:
+        //    re-plan up to 5 times, with seeds from nextSeed(createRng(seed));
+        //    then try fixedModeId: 'held-review'; keep the first plan that passes.
+        if (!checkReport.passed && args.concept?.forceModeId === undefined) {
+          const retryRng = createRng(seed);
+          let passed = false;
+
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const retrySeed = nextSeed(retryRng);
+            const retryPlan = planConcept(loadedLib, {
+              seed: retrySeed,
+              history,
+              weights: conceptWeights,
+              isModeAvailable,
+            });
+
+            if ('error' in retryPlan) {
+              continue;
+            }
+
+            const retryBody = composeConceptBody(
+              loadedLib,
+              retryPlan,
+              getPresetBody(retryPlan.modeId),
+            );
+            const retryRendered = renderPrompt({
+              templateId: CONCEPT_TEMPLATE_ID,
+              templateVersion: loadedLib.manifest.version,
+              templateBody: retryBody,
+              isPlaceholder: loadedLib.manifest.placeholder,
+              variables: args.variables,
+              categorySnippet,
+              maxChars: args.maxChars,
+              supportsDuration: args.supportsDuration,
+              supportsAspectRatio: args.supportsAspectRatio,
+            });
+
+            const retryChecks = checkConceptPlan(loadedLib, retryPlan, {
+              text: retryRendered.text,
+              maxChars: args.maxChars,
+              quality: retryRendered.quality,
+              isModeAvailable,
+            });
+
+            if (retryChecks.passed) {
+              currentPlan = retryPlan;
+              rendered = retryRendered;
+              checkReport = retryChecks;
+              passed = true;
+              break;
+            }
+          }
+
+          if (!passed && isModeAvailable('held-review')) {
+            const heldSeed = nextSeed(retryRng);
+            const heldPlan = planConcept(loadedLib, {
+              seed: heldSeed,
+              history,
+              weights: conceptWeights,
+              fixedModeId: 'held-review',
+              isModeAvailable,
+            });
+
+            if (!('error' in heldPlan)) {
+              const heldBody = composeConceptBody(
+                loadedLib,
+                heldPlan,
+                getPresetBody(heldPlan.modeId),
+              );
+              const heldRendered = renderPrompt({
+                templateId: CONCEPT_TEMPLATE_ID,
+                templateVersion: loadedLib.manifest.version,
+                templateBody: heldBody,
+                isPlaceholder: loadedLib.manifest.placeholder,
+                variables: args.variables,
+                categorySnippet,
+                maxChars: args.maxChars,
+                supportsDuration: args.supportsDuration,
+                supportsAspectRatio: args.supportsAspectRatio,
+              });
+
+              const heldChecks = checkConceptPlan(loadedLib, heldPlan, {
+                text: heldRendered.text,
+                maxChars: args.maxChars,
+                quality: heldRendered.quality,
+                isModeAvailable,
+              });
+
+              if (heldChecks.passed) {
+                currentPlan = heldPlan;
+                rendered = heldRendered;
+                checkReport = heldChecks;
+              }
+            }
+          }
+        }
+
+        // 7. When the checks still fail, also append CONCEPT_CHECK_FAILED: <failed ids> to errors.
+        if (!checkReport.passed) {
+          const failedIds = checkReport.checks
+            .filter((c) => !c.passed)
+            .map((c) => c.id)
+            .join(', ');
+          rendered.errors.push(`CONCEPT_CHECK_FAILED: ${failedIds}`);
+        }
+
+        return {
+          ...rendered,
+          templateId: CONCEPT_TEMPLATE_ID,
+          templateVersion: loadedLib.manifest.version,
+          isPlaceholder: loadedLib.manifest.placeholder,
+          concept: {
+            plan: currentPlan,
+            ...describePlan(loadedLib, currentPlan),
+            checks: checkReport,
+          },
+        };
+      }
+
       const template = this.getTemplate(args.templateId, args.templateVersion);
       // The calendar category notes describe the blank-page + compositing flow; the AI-interior template has its own
       // inside-page rules and must not receive "the interior page must be blank".
@@ -337,6 +746,13 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
 
     saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary {
+      if (args.id === CONCEPT_TEMPLATE_ID) {
+        throw new PodError(
+          'INVALID_STATE',
+          'The concept template is edited as library files, not in Admin',
+        );
+      }
+
       const matching = templates.filter((t) => t.id === args.id);
 
       // Determine next version number v<N+1>
@@ -406,6 +822,16 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
 
     setDefault(id: string, version: string): void {
+      if (id === CONCEPT_TEMPLATE_ID) {
+        if (!loadedLib || version !== loadedLib.manifest.version) {
+          throw new PodError(
+            'TEMPLATE_NOT_FOUND',
+            `Cannot set default: template "${id}" version "${version}" not found`,
+          );
+        }
+        return;
+      }
+
       const target = templates.find((t) => t.id === id && t.version === version);
       if (!target) {
         throw new PodError('TEMPLATE_NOT_FOUND', `Cannot set default: template "${id}" version "${version}" not found`);
@@ -420,13 +846,20 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       persistDefaultSelection(adminDir, id, version);
     },
 
-    // TODO(TS-1): implement — contract stubs locked by lead (no concept library is loaded yet).
-    setConceptWeights(_weights: ConceptWeights | null): void {
-      // no-op until the concept engine lands
+    setConceptWeights(weights: ConceptWeights | null): void {
+      if (weights === null) {
+        conceptWeights = null;
+        return;
+      }
+      const parsed = ConceptWeightsSchema.safeParse(weights);
+      conceptWeights = parsed.success ? parsed.data : null;
     },
 
-    describeConcept(_plan: CreativePlan): ConceptDescription | null {
-      return null;
+    describeConcept(plan: CreativePlan): ConceptDescription | null {
+      if (!loadedLib || loadedLib.manifest.id !== plan.libraryId) {
+        return null;
+      }
+      return describePlan(loadedLib, plan);
     },
   };
 }
