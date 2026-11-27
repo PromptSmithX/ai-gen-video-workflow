@@ -1,5 +1,5 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import type { CreativePlan } from '@shared/concepts';
+import { CreativePlanSchema, type CreativePlan } from '@shared/concepts';
 import type { Job } from '@shared/domain';
 import { PodError, type ErrorCode } from '@shared/errors';
 import { canTransition, type JobState } from '@shared/job-state';
@@ -35,11 +35,26 @@ interface JobRow {
   safe_error_message: string | null;
   segment: number | null;
   segment_a_path: string | null;
+  creative_mode: string | null;
+  creative_plan_json: string | null;
   created_at: string;
   updated_at: string;
 }
 
 function mapRow(row: JobRow): Job {
+  let creativePlan: CreativePlan | null = null;
+  if (row.creative_plan_json) {
+    try {
+      const parsed = JSON.parse(row.creative_plan_json);
+      const res = CreativePlanSchema.safeParse(parsed);
+      if (res.success) {
+        creativePlan = res.data;
+      }
+    } catch {
+      // null when the column is empty or invalid, and never throw on a bad row
+    }
+  }
+
   return {
     id: row.id,
     productId: row.product_id,
@@ -68,6 +83,7 @@ function mapRow(row: JobRow): Job {
     safeErrorMessage: row.safe_error_message ?? null,
     segment: row.segment ?? 0,
     segmentAPath: row.segment_a_path ?? null,
+    creativePlan,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -87,9 +103,28 @@ function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknow
 export class SqliteJobRepository implements JobRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  // TODO(TS-2): implement with migration v4 (creative_plan_json) — contract stub locked by lead.
-  listRecentCreativePlans(_templateId: string, _limit: number): CreativePlan[] {
-    return [];
+  listRecentCreativePlans(templateId: string, limit: number): CreativePlan[] {
+    const stmt = this.db.prepare(`
+      SELECT creative_plan_json FROM jobs
+      WHERE prompt_template_id = ? AND creative_plan_json IS NOT NULL
+      ORDER BY created_at DESC, rowid DESC
+      LIMIT ?
+    `);
+    const rows = stmt.all(templateId, limit) as unknown as Array<{ creative_plan_json: string }>;
+    const plans: CreativePlan[] = [];
+    for (const row of rows) {
+      if (!row.creative_plan_json) continue;
+      try {
+        const parsed = JSON.parse(row.creative_plan_json);
+        const res = CreativePlanSchema.safeParse(parsed);
+        if (res.success) {
+          plans.push(res.data);
+        }
+      } catch {
+        // skip invalid rows
+      }
+    }
+    return plans;
   }
 
   insert(job: NewJob): Job {
@@ -103,6 +138,8 @@ export class SqliteJobRepository implements JobRepository {
     const state = job.state ?? 'QUEUED';
     const attempt = 0;
     const reviewStatus = 'pending';
+    const creativeMode = job.creativePlan ? job.creativePlan.modeId : null;
+    const creativePlanJson = job.creativePlan ? JSON.stringify(job.creativePlan) : null;
 
     const stmt = this.db.prepare(`
       INSERT INTO jobs (
@@ -112,7 +149,8 @@ export class SqliteJobRepository implements JobRepository {
         prompt_sha256, prompt_overridden, duration_seconds, aspect_ratio,
         state, idempotency_key, attempt, regenerated_from_job_id,
         review_status, submit_intent_at, accepted_at, completed_at,
-        error_code, safe_error_message, created_at, updated_at
+        error_code, safe_error_message, creative_mode, creative_plan_json,
+        created_at, updated_at
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?, ?,
@@ -120,7 +158,8 @@ export class SqliteJobRepository implements JobRepository {
         ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?,
-        ?, ?, ?, ?
+        ?, ?, ?, ?,
+        ?, ?
       )
     `);
 
@@ -151,6 +190,8 @@ export class SqliteJobRepository implements JobRepository {
         null,
         null,
         null,
+        creativeMode,
+        creativePlanJson,
         now,
         now,
       );

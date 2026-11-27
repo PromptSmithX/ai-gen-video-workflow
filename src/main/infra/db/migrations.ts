@@ -143,6 +143,17 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'jobs_creative_plan',
+    up(db: DatabaseSync): void {
+      db.exec(`
+        ALTER TABLE jobs ADD COLUMN creative_mode TEXT;
+        ALTER TABLE jobs ADD COLUMN creative_plan_json TEXT;
+        CREATE INDEX IF NOT EXISTS idx_jobs_creative_mode ON jobs(creative_mode);
+      `);
+    },
+  },
 ];
 
 /**
