@@ -1,4 +1,5 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { CreativePlan } from '@shared/concepts';
 import type { Job } from '@shared/domain';
 import { PodError, type ErrorCode } from '@shared/errors';
 import { canTransition, type JobState } from '@shared/job-state';
@@ -85,6 +86,11 @@ function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknow
 
 export class SqliteJobRepository implements JobRepository {
   constructor(private readonly db: DatabaseSync) {}
+
+  // TODO(TS-2): implement with migration v4 (creative_plan_json) — contract stub locked by lead.
+  listRecentCreativePlans(_templateId: string, _limit: number): CreativePlan[] {
+    return [];
+  }
 
   insert(job: NewJob): Job {
     // Check if idempotency key already exists

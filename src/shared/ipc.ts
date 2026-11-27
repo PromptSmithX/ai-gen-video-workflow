@@ -4,6 +4,13 @@
  * The renderer never receives absolute file paths, tokens, cookies or prompt digests of other users.
  */
 import { z } from 'zod';
+import {
+  ConceptIdSchema,
+  ConceptSeedSchema,
+  ConceptWeightsSchema,
+  CreativePlanSchema,
+  type ConceptDescription,
+} from './concepts';
 import type { AdminSettings, ProviderMode } from './config';
 import type { Category, ImageInfo, Job, ReviewStatus } from './domain';
 import type { IpcResult } from './errors';
@@ -78,6 +85,8 @@ export interface JobView {
   videoAssetId: string | null;
   /** Calendar jobs only: pod-media://asset/<id> of the job's interior_artwork asset; null otherwise. */
   interiorArtworkUrl?: string | null;
+  /** Concept-template jobs only: summary + labels of `job.creativePlan`; null/absent otherwise. */
+  concept?: ConceptDescription | null;
   elapsedMs: number;
   /** Only when the provider genuinely reports it. */
   progress: number | null;
@@ -105,6 +114,12 @@ export const PromptPreviewInput = z.object({
   reviewStyle: z.string().trim().max(200).optional(),
   durationSeconds: z.number().int().positive().max(600).optional(),
   aspectRatio: z.enum(ASPECT_RATIOS).optional(),
+  /** Concept template: planner seed, kept stable while the employee types (a new one = "New concept"). */
+  conceptSeed: ConceptSeedSchema.optional(),
+  /** Concept template, admins only (main ignores it for anyone else): force one mode for testing. */
+  conceptModeId: ConceptIdSchema.optional(),
+  /** Concept template: `RenderedPrompt.concept.plan` of the last preview; main recomposes exactly this plan. */
+  conceptPlan: CreativePlanSchema.optional(),
 });
 export type PromptPreviewInput = z.infer<typeof PromptPreviewInput>;
 
@@ -174,6 +189,8 @@ export const UpdateSettingsInput = z
     adminUsers: z.array(z.string().min(1).max(200)).max(100),
     defaultTemplateId: z.string().max(100).nullable(),
     defaultTemplateVersion: z.string().max(50).nullable(),
+    /** Concept mode weight overrides (mode id → 0..1000, 0 = disabled); null = library weights. */
+    conceptWeights: ConceptWeightsSchema.nullable(),
   })
   .partial();
 export const SetApiKeyInput = z.object({ apiKey: z.string().min(1).max(1024) });

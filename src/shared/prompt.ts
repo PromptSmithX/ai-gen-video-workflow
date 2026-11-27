@@ -1,4 +1,5 @@
 /** Prompt Master / template contracts (brief §6). */
+import type { ConceptModeSummary, ConceptView } from './concepts';
 
 /**
  * Longest prompt text the app handles: the Muse4AI chat message limit (`CHAT_PROMPT_MAX`, also muse.ai's own).
@@ -45,6 +46,8 @@ export interface PromptTemplateSummary {
   isDefault: boolean;
   createdAt: string | null;
   note: string | null;
+  /** Concept template (`tshirt-concepts`) only: its presentation modes with effective weights. */
+  conceptModes?: ConceptModeSummary[];
 }
 
 export interface PromptTemplate extends PromptTemplateSummary {
@@ -82,6 +85,11 @@ export interface RenderedPrompt {
   quality: QualityReport;
   /** Validation errors (unknown placeholder, too long, missing variable...). Empty = valid. */
   errors: string[];
+  /**
+   * Concept template only: the creative plan this text was composed from, its labels and the pre-send checks.
+   * Send `concept.plan` back as `conceptPlan` in CreateJobInput so the job gets exactly this text.
+   */
+  concept?: ConceptView;
 }
 
 /** Calendar template where the interior artwork is composited locally onto a blank page (compositor sidecar). */

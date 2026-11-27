@@ -1,4 +1,5 @@
 /** Domain DTOs shared by main and renderer (brief §7). Plain data only; no Node/Electron imports. */
+import type { CreativePlan } from './concepts';
 import type { JobState } from './job-state';
 import type { AspectRatio } from './provider';
 import type { ErrorCode } from './errors';
@@ -94,6 +95,11 @@ export interface Job {
   segment: number;
   /** Two-clip jobs: library-relative path of the downloaded clip A, set when the job moves on to clip B. */
   segmentAPath: string | null;
+  /**
+   * Concept-template jobs (`tshirt-concepts`): the creative plan the prompt was composed from (traceability +
+   * anti-repeat). Regenerate copies it. null/absent for every other job.
+   */
+  creativePlan?: CreativePlan | null;
   createdAt: string;
   updatedAt: string;
 }

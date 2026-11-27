@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PodError } from '@shared/errors';
+import type { ConceptDescription, ConceptWeights, CreativePlan } from '@shared/concepts';
 import { CALENDAR_AI_TEMPLATE_ID, CALENDAR_TWO_CLIP_TEMPLATE_ID, type PromptTemplate, type PromptTemplateSummary } from '@shared/prompt';
 import type { PromptService, RenderArgs } from '@shared/services';
 import { parseFrontmatter, serializeFrontmatter } from './frontmatter';
@@ -417,6 +418,15 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       }
 
       persistDefaultSelection(adminDir, id, version);
+    },
+
+    // TODO(TS-1): implement — contract stubs locked by lead (no concept library is loaded yet).
+    setConceptWeights(_weights: ConceptWeights | null): void {
+      // no-op until the concept engine lands
+    },
+
+    describeConcept(_plan: CreativePlan): ConceptDescription | null {
+      return null;
     },
   };
 }

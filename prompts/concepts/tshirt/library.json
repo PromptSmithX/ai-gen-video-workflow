@@ -1,0 +1,184 @@
+{
+  "id": "tshirt-concepts",
+  "version": "placeholder-v1",
+  "title": "T-shirt — auto concept, 8 presentation modes (PLACEHOLDER)",
+  "placeholder": true,
+  "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/tshirt/ replaces it.",
+  "durationSeconds": 10,
+  "blocks": { "core": "core.md", "negatives": "negatives.md", "output": "output.md" },
+  "sections": {
+    "mood": "## VIDEO CONCEPT",
+    "cast": "## CAST AND ROLE",
+    "environment": "## ENVIRONMENT AND LIGHTING"
+  },
+  "antiRepeat": {
+    "window": 20,
+    "lastPenalty": 0.25,
+    "recentCount": 3,
+    "recentPenalty": 0.6,
+    "comboWindow": 20,
+    "comboAttempts": 12
+  },
+  "compatibility": [{ "kinds": ["scenes", "lighting"], "tags": ["indoor", "outdoor"] }],
+  "composedForbiddenPhrases": [
+    "two separate garments",
+    "two independent garments",
+    "two separate physical garments",
+    "plain basic T-shirt",
+    "held product",
+    "held garment",
+    "held T-shirt"
+  ],
+  "options": {
+    "scenes": [
+      { "id": "bedroom", "label": "Bedroom", "tags": ["indoor"], "text": "PLACEHOLDER scene: a tidy bedroom with neutral bedding." },
+      { "id": "living-room", "label": "Living room", "tags": ["indoor"], "text": "PLACEHOLDER scene: a calm living room with a sofa." },
+      { "id": "dorm-room", "label": "Dorm room", "tags": ["indoor"], "text": "PLACEHOLDER scene: a small, tidy dorm room." },
+      { "id": "bed-surface", "label": "Bed surface", "tags": ["indoor"], "text": "PLACEHOLDER scene: a neatly made bed with a plain light duvet." },
+      { "id": "tabletop", "label": "Wooden tabletop", "tags": ["indoor"], "text": "PLACEHOLDER scene: a clean light wooden table." },
+      { "id": "closet", "label": "Closet / wardrobe", "tags": ["indoor"], "text": "PLACEHOLDER scene: an open home wardrobe with a full-length mirror nearby." },
+      { "id": "rack-corner", "label": "Clothing rack corner", "tags": ["indoor"], "text": "PLACEHOLDER scene: a minimal clothing rack against a plain wall." },
+      { "id": "neutral-surface", "label": "Neutral product surface", "tags": ["indoor"], "text": "PLACEHOLDER scene: a plain neutral surface with a soft, uncluttered background." },
+      { "id": "patio", "label": "Patio / garden", "tags": ["outdoor"], "text": "PLACEHOLDER scene: a small outdoor patio with greenery." },
+      { "id": "social-indoor", "label": "Casual indoor social setting", "tags": ["indoor"], "text": "PLACEHOLDER scene: a relaxed kitchen corner at home." }
+    ],
+    "casts": [
+      { "id": "hands-only", "label": "Hands only", "tags": [], "text": "PLACEHOLDER cast: only one adult's hands and forearms appear; no face." },
+      { "id": "woman", "label": "Young woman", "tags": [], "text": "PLACEHOLDER cast: one young adult woman." },
+      { "id": "man", "label": "Young man", "tags": [], "text": "PLACEHOLDER cast: one young adult man." },
+      { "id": "two-friends", "label": "Two friends", "tags": [], "text": "PLACEHOLDER cast: the wearer and one friend in plain, unprinted clothing." }
+    ],
+    "lighting": [
+      { "id": "window-daylight", "label": "Soft window daylight", "tags": ["indoor"], "text": "PLACEHOLDER lighting: soft daylight from a window." },
+      { "id": "warm-ambient", "label": "Warm indoor ambient light", "tags": ["indoor"], "text": "PLACEHOLDER lighting: gentle warm room light without a strong color cast." },
+      { "id": "neutral-bright", "label": "Neutral bright room light", "tags": ["indoor"], "text": "PLACEHOLDER lighting: even, neutral, bright room light." },
+      { "id": "outdoor-daylight", "label": "Natural outdoor daylight", "tags": ["outdoor"], "text": "PLACEHOLDER lighting: soft natural daylight in open shade." }
+    ],
+    "moods": [
+      { "id": "genuine-review", "label": "Genuine customer review", "tags": [], "text": "PLACEHOLDER mood: a genuine customer looking at a new T-shirt." },
+      { "id": "new-purchase", "label": "New purchase reveal", "tags": [], "text": "PLACEHOLDER mood: showing a T-shirt that just arrived." },
+      { "id": "gift-surprise", "label": "Gift surprise", "tags": [], "text": "PLACEHOLDER mood: a small, happy gift moment." },
+      { "id": "outfit-check", "label": "Outfit check", "tags": [], "text": "PLACEHOLDER mood: a relaxed outfit check." },
+      { "id": "calm-showcase", "label": "Calm product showcase", "tags": [], "text": "PLACEHOLDER mood: a calm, simple product showcase." },
+      { "id": "social-moment", "label": "Casual social moment", "tags": [], "text": "PLACEHOLDER mood: a casual moment with a friend." },
+      { "id": "premium-detail", "label": "Premium detail presentation", "tags": [], "text": "PLACEHOLDER mood: a slow, careful look at the details." }
+    ]
+  },
+  "modes": [
+    {
+      "id": "held-review",
+      "label": "Classic Held Product Review",
+      "risk": "low",
+      "weight": 25,
+      "block": "modes/held-review.md",
+      "scenes": ["bedroom", "living-room", "dorm-room"],
+      "casts": ["woman", "man"],
+      "lighting": [],
+      "moods": [],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "held-basic", "label": "Hold, point, present", "weight": 1, "file": "scripts/held-review/held-basic.md", "shotStructure": "single" }],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "flat-lay",
+      "label": "Flat Lay Product Review",
+      "risk": "low",
+      "weight": 20,
+      "block": "modes/flat-lay.md",
+      "scenes": ["bed-surface", "tabletop"],
+      "casts": ["hands-only"],
+      "lighting": ["window-daylight", "neutral-bright"],
+      "moods": ["calm-showcase", "new-purchase"],
+      "shotStructures": ["single"],
+      "scripts": [
+        { "id": "smooth-and-point", "label": "Smooth, point, push in", "weight": 2, "file": "scripts/flat-lay/smooth-and-point.md", "shotStructure": "single" },
+        { "id": "align-and-touch", "label": "Align sleeves, touch fabric", "weight": 1, "file": "scripts/flat-lay/align-and-touch.md", "shotStructure": "single" }
+      ],
+      "forbiddenPhrases": ["wearing the T-shirt"]
+    },
+    {
+      "id": "hanger",
+      "label": "Hanger / Closet Reveal",
+      "risk": "low",
+      "weight": 15,
+      "block": "modes/hanger.md",
+      "scenes": ["closet", "rack-corner"],
+      "casts": ["hands-only", "woman", "man"],
+      "lighting": ["window-daylight", "warm-ambient", "neutral-bright"],
+      "moods": ["calm-showcase", "new-purchase"],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "rack-reveal", "label": "Reveal on the rack", "weight": 1, "file": "scripts/hanger/rack-reveal.md", "shotStructure": "single" }],
+      "forbiddenPhrases": ["wearing the T-shirt"]
+    },
+    {
+      "id": "try-on",
+      "label": "Try-on / Fit Check",
+      "risk": "medium",
+      "weight": 15,
+      "block": "modes/try-on.md",
+      "scenes": ["bedroom", "living-room", "patio"],
+      "casts": ["woman", "man"],
+      "lighting": ["window-daylight", "neutral-bright", "outdoor-daylight"],
+      "moods": ["outfit-check", "new-purchase"],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "front-fit-check", "label": "Front fit check", "weight": 1, "file": "scripts/try-on/front-fit-check.md", "shotStructure": "single" }],
+      "forbiddenPhrases": ["holding a second T-shirt"]
+    },
+    {
+      "id": "detail-tour",
+      "label": "Cinematic Detail Tour",
+      "risk": "low",
+      "weight": 10,
+      "block": "modes/detail-tour.md",
+      "scenes": ["neutral-surface", "tabletop", "bed-surface"],
+      "casts": ["hands-only"],
+      "lighting": ["window-daylight", "neutral-bright"],
+      "moods": ["premium-detail", "calm-showcase"],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "flat-detail-tour", "label": "Flat detail tour", "weight": 1, "file": "scripts/detail-tour/flat-detail-tour.md", "shotStructure": "single" }],
+      "forbiddenPhrases": ["wearing the T-shirt"]
+    },
+    {
+      "id": "mirror-ootd",
+      "label": "Mirror Selfie / OOTD",
+      "risk": "medium",
+      "weight": 8,
+      "block": "modes/mirror-ootd.md",
+      "scenes": ["bedroom", "closet"],
+      "casts": ["woman", "man"],
+      "lighting": ["window-daylight", "warm-ambient", "neutral-bright"],
+      "moods": ["outfit-check"],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "mirror-pose", "label": "Mirror pose", "weight": 1, "file": "scripts/mirror-ootd/mirror-pose.md", "shotStructure": "single" }],
+      "forbiddenPhrases": ["holding a second T-shirt"]
+    },
+    {
+      "id": "unboxing",
+      "label": "Unboxing / Gift Reveal",
+      "risk": "high",
+      "weight": 5,
+      "block": "modes/unboxing.md",
+      "scenes": ["tabletop", "living-room", "bed-surface"],
+      "casts": ["hands-only", "woman", "man"],
+      "lighting": ["window-daylight", "warm-ambient", "neutral-bright"],
+      "moods": ["new-purchase", "gift-surprise"],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "open-box-lift", "label": "Open box, lift, reveal", "weight": 1, "file": "scripts/unboxing/open-box-lift.md", "shotStructure": "single" }],
+      "forbiddenPhrases": ["wearing the T-shirt"]
+    },
+    {
+      "id": "lifestyle",
+      "label": "Lifestyle / Social Story",
+      "risk": "high",
+      "weight": 2,
+      "block": "modes/lifestyle.md",
+      "scenes": ["living-room", "patio", "social-indoor"],
+      "casts": ["woman", "man", "two-friends"],
+      "lighting": ["window-daylight", "warm-ambient", "outdoor-daylight"],
+      "moods": ["social-moment", "new-purchase"],
+      "shotStructures": ["single"],
+      "scripts": [{ "id": "show-a-friend", "label": "Show it to a friend", "weight": 1, "file": "scripts/lifestyle/show-a-friend.md", "shotStructure": "single" }],
+      "forbiddenPhrases": ["holding a second T-shirt"]
+    }
+  ]
+}

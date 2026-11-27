@@ -1,0 +1,130 @@
+# T-shirt concept template (`tshirt-concepts`)
+
+The T-shirt category no longer sends one fixed prompt. The **concept template** composes each prompt from a
+**concept library**: it picks ONE presentation mode, then only options that mode allows, and assembles the text in a
+fixed block order. Contract: `src/shared/concepts.ts`. Engine: `src/main/prompts/concepts/`.
+
+## 1. Where libraries live
+
+| Library | Path | Tracked | Loaded when |
+|---|---|---|---|
+| Company (real text, proprietary) | `prompts/company/concepts/tshirt/` | no (`prompts/company/` is gitignored) | present |
+| Placeholder (CI, dev, workers) | `prompts/concepts/tshirt/` | yes | no company library |
+
+`electron-builder.yml` ships the whole `prompts/` folder, so the company library reaches the installer from the build
+machine like the company T-shirt Master does. Tests choose a library explicitly with the `conceptLibraryDir` option of
+`createPromptService`.
+
+## 2. Presentation modes
+
+| Id | Label | Weight | Risk | Physical state of the T-shirt |
+|---|---|---:|---|---|
+| `held-review` | Classic Held Product Review | 25 | low | held in front of the body; the person wears their own plain tee |
+| `flat-lay` | Flat Lay Product Review | 20 | low | lies flat on a surface, front up |
+| `hanger` | Hanger / Closet Reveal | 15 | low | hangs on one hanger |
+| `try-on` | Try-on / Fit Check | 15 | medium | worn by the person (the only copy) |
+| `detail-tour` | Cinematic Detail Tour | 10 | low | flat and still; close-ups |
+| `mirror-ootd` | Mirror Selfie / OOTD | 8 | medium | worn; filmed in a mirror |
+| `unboxing` | Unboxing / Gift Reveal | 5 | high | folded in an open box, then lifted out |
+| `lifestyle` | Lifestyle / Social Story | 2 | high | worn by the main person |
+
+Weights are defaults: Admin can override them (`AdminSettings.conceptWeights`, 0 = disabled).
+
+In the company library `held-review` is a **preset**: the company Master V3.2 (`tshirt-review`) verbatim plus a short
+variation block (cast + room only). It is the only mode that may contain the two-garment rule.
+
+## 3. `library.json`
+
+Validated by `ConceptLibraryManifestSchema`. Main fields:
+
+- `id` (must be `tshirt-concepts`), `version` (stored in every plan; bump it when text changes), `title`,
+  `placeholder`, `durationSeconds`.
+- `blocks.core` / `blocks.negatives` / `blocks.output`: library-wide blocks A, H and I. The core holds exactly one
+  `{{category_rules}}` (the apparel notes go there) and must pass all 8 quality rules on its own.
+- `sections`: heading lines the composer puts above the mood (C), cast (D) and scene + lighting (E) texts.
+- `options.scenes | casts | lighting | moods`: `{ id, label, tags, text }`. `text` is 1–3 standalone sentences.
+- `compatibility`: `{ kinds: [kindA, kindB], tags }`. When both chosen options carry at least one of `tags`, they must
+  share one (e.g. an `outdoor` scene needs `outdoor` lighting).
+- `composedForbiddenPhrases`: no composed (non-preset) mode may contain these (case-insensitive).
+- `antiRepeat`: `window`, `lastPenalty`, `recentCount`, `recentPenalty`, `comboWindow`, `comboAttempts` (see §5).
+- `modes[]`: `{ id, label, risk, weight, block | preset, scenes, casts, lighting, moods, shotStructures, scripts[],
+  forbiddenPhrases }`. A mode lists the option ids it allows per kind; an empty list means that kind is `null` in the
+  plan. `scripts[]`: `{ id, label, weight, file, shotStructure }`.
+
+Ids are kebab-case. File paths are relative kebab-case paths ending in `.md`, inside the library folder.
+
+### Mode block file (composed modes)
+
+```
+<!-- OPENING -->
+1–3 sentences that open the prompt: what video this is.
+
+<!-- RULES -->
+Block B: the physical state of the T-shirt in this mode and its rules (orientation, contact, camera limits).
+
+<!-- AVOID -->
+Mode negatives, appended after the library-wide negatives (block H).
+```
+
+The marker lines are not sent.
+
+### Script file
+
+Blocks F and G: the timed actions and the camera for one coherent 10-second take. Scripts are written whole —
+"random concept, not random words": the planner picks a script, it never mixes action fragments.
+
+## 4. Composition order
+
+Composed mode:
+
+```
+OPENING → core (A, apparel notes at {{category_rules}}) → RULES (B) → sections.mood + mood (C)
+→ sections.cast + cast (D) → sections.environment + scene + lighting (E) → script (F+G)
+→ negatives + AVOID (H) → output (I)
+```
+
+Preset mode (`held-review`): preset template body verbatim → variation file → cast text → scene text → apparel notes.
+
+The result goes through the normal renderer (sanitize, length ≤ 32,000, 8 quality rules).
+
+## 5. Planner
+
+Pure function of (library, seed, history, weights, forced mode), with a seeded PRNG (mulberry32), so the same preview
+inputs always give the same plan.
+
+1. Mode weight = admin override ?? library weight; unavailable modes count as 0.
+2. Anti-repeat over the newest `window` concept plans: the most recent job's mode × `lastPenalty`; the modes of the
+   2nd … `recentCount`-th most recent jobs × `recentPenalty`. A simulation of 200k picks with 0.25 / 0.6 kept the
+   long-run shares close to the weights (held 25 → 22 %, lifestyle 2 → 2.5 %) and cut "same mode twice in a row" from
+   16.6 % to 5.4 %.
+3. Weighted pick; all weights 0 → `held-review` if available, else the first available mode. An admin-forced mode skips
+   steps 1–3 (`forcedMode: true`).
+4. Inside the mode: script by weight; scene, cast, lighting and mood uniformly from the allowed lists, filtered by the
+   compatibility rules. Avoid an exact (mode, script, scene, cast) combination seen in the newest `comboWindow` plans,
+   trying up to `comboAttempts` draws.
+5. Checks (below) on the composed text; on failure re-plan a few times, then fall back to `held-review`.
+
+## 6. Pre-send checks (`ConceptCheckReport`)
+
+`library_matches`, `mode_available`, `script_in_mode`, `options_allowed`, `options_compatible`,
+`shot_structure_allowed`, `no_forbidden_phrases`, `within_length`, `quality_passed`. A failed check makes the render
+return an error, so Generate stays disabled and `createJob` refuses the job.
+
+## 7. Flow
+
+1. The Create screen keeps a `conceptSeed`. Typing SKU or product name keeps the same concept. "New concept" draws a
+   new seed.
+2. `prompts:preview` → `RenderedPrompt.concept` (plan, labels, summary, checks).
+3. `jobs:create` sends `conceptPlan` back. Main validates it and recomposes exactly that plan, so the sent text equals
+   the preview.
+4. The plan is stored on the job (`creative_plan_json`), in the video metadata JSON, and shown in Queue and Library.
+5. Regenerate copies the plan, so it is the same concept again.
+
+## 8. Changing the library
+
+- Edit text in the `.md` files or `options[].text`, then bump `version`. Old jobs keep their prompt snapshot.
+- New option: add it to `options.<kind>` and to the modes that allow it.
+- New script: add the `.md` file and an entry in the mode's `scripts`.
+- New mode: add a block file, scripts and an entry in `modes`. Keep its text free of the held-review wording.
+- Run `npm test`. On the build machine this includes the company library checks (every combination ≤ 32,000 chars,
+  8/8 quality rules, no forbidden phrases).
