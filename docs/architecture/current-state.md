@@ -30,7 +30,7 @@ need a native toolchain on every build host. `node:sqlite` is available in both 
 | PODStudio.Providers.Muse | `src/main/providers/muse` (only module that knows the bridge contract) |
 | PODStudio.UI | `src/renderer`, `src/preload` |
 | PODStudio.Installer | `electron-builder.yml`, `build/`, `.github/workflows` |
-| Prompt Master | `prompts/` (built-in, placeholder) + `src/main/prompts` |
+| Prompt Master | `prompts/` (built-in, placeholder) + `src/main/prompts`; T-shirt concept engine in `src/main/prompts/concepts` |
 
 ## Data flow
 Renderer → `window.api` (preload, contextBridge) → `ipcMain.handle` (zod-validated) → `JobOrchestrator`
@@ -60,3 +60,6 @@ SQLite `settings` table and the bridge API key in DPAPI-encrypted storage (`safe
   `DOWNLOAD_FAILED` + `CALENDAR_COMPOSITING_FAILED`, `retry_download` re-processes without a new submit.
 - Build the sidecar with `npm run build:compositor` (Python + PyInstaller venv in `tools/calendar-compositor/.venv`)
   before `dist`; without it calendar jobs fail safely, apparel is unaffected.
+
+## T-shirt concept template (2026-11-27, `docs/prompts/tshirt-concepts.md`)
+The `t-shirt` category composes each prompt from a concept library. It picks one of 8 presentation modes with spec weights and anti-repeat. Held-review uses the company Master V3.2 verbatim; flat lay, hanger, try-on, detail tour, mirror OOTD, unboxing and lifestyle are composed in block order A–I and checked before they are sent. The plan travels preview → createJob unchanged and is stored per job (migration v4: `creative_mode`, `creative_plan_json`), written to metadata, and shown in Queue and Library. Admin can tune mode weights and force a mode for testing. Single take only: one Muse generation per video.
