@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isConceptCategory, isConceptTemplateId, type CreativePlan } from '@shared/concepts';
 import type { AppConfig } from '@shared/config';
 import type { Asset, Job, ReviewStatus } from '@shared/domain';
 import { normalizeSku } from '@shared/domain';
@@ -208,6 +209,13 @@ export class JobOrchestrator extends EventEmitter {
       throw new PodError('CONFIG_INVALID', 'Category not found in configuration');
     }
 
+    if (isConceptTemplateId(input.templateId) && !isConceptCategory(input.categoryId)) {
+      throw new PodError(
+        'INVALID_PROMPT',
+        'The T-shirt concept template is only available for the T-shirt category',
+      );
+    }
+
     const isCalendar = category.promptGroup === 'calendar';
     let stagedArtwork: StagedImageRecord | null = null;
     if (isCalendar) {
@@ -232,16 +240,10 @@ export class JobOrchestrator extends EventEmitter {
 
     // Validate prompt override or render prompt template
     let promptText: string;
-    if (input.promptOverride && input.promptOverride.trim().length > 0) {
-      const validated = this.prompts.validatePrompt(input.promptOverride, this.config.promptMaxChars);
-      if (validated.errors.length > 0 || !validated.quality.passed) {
-        const code = validated.errors.some((e) => e.startsWith('PROMPT_TOO_LONG'))
-          ? 'PROMPT_TOO_LONG'
-          : 'INVALID_PROMPT';
-        throw new PodError(code, validated.errors[0] || 'Prompt quality check failed');
-      }
-      promptText = input.promptOverride;
-    } else {
+    let plan: CreativePlan | null = null;
+    const promptOverridden = Boolean(input.promptOverride && input.promptOverride.trim().length > 0);
+
+    if (isConceptTemplateId(input.templateId)) {
       const caps = await this.getCapabilities();
       const rendered = this.prompts.render({
         templateId: input.templateId,
@@ -259,6 +261,11 @@ export class JobOrchestrator extends EventEmitter {
         maxChars: this.config.promptMaxChars,
         supportsDuration: caps.supportedDurations.length > 0,
         supportsAspectRatio: caps.supportedAspectRatios.length > 0,
+        concept: {
+          plan: input.conceptPlan,
+          seed: input.conceptSeed,
+          forceModeId: input.conceptModeId,
+        },
       });
 
       if (rendered.errors.length > 0 || !rendered.quality.passed) {
@@ -267,7 +274,62 @@ export class JobOrchestrator extends EventEmitter {
           : 'INVALID_PROMPT';
         throw new PodError(code, rendered.errors[0] || 'Prompt rendering or quality check failed');
       }
-      promptText = rendered.text;
+
+      if (!rendered.concept?.plan) {
+        throw new PodError('INVALID_PROMPT', 'Concept plan was not produced');
+      }
+      plan = rendered.concept.plan;
+
+      if (promptOverridden) {
+        const validated = this.prompts.validatePrompt(input.promptOverride!, this.config.promptMaxChars);
+        if (validated.errors.length > 0 || !validated.quality.passed) {
+          const code = validated.errors.some((e) => e.startsWith('PROMPT_TOO_LONG'))
+            ? 'PROMPT_TOO_LONG'
+            : 'INVALID_PROMPT';
+          throw new PodError(code, validated.errors[0] || 'Prompt quality check failed');
+        }
+        promptText = input.promptOverride!;
+      } else {
+        promptText = rendered.text;
+      }
+    } else {
+      if (promptOverridden) {
+        const validated = this.prompts.validatePrompt(input.promptOverride!, this.config.promptMaxChars);
+        if (validated.errors.length > 0 || !validated.quality.passed) {
+          const code = validated.errors.some((e) => e.startsWith('PROMPT_TOO_LONG'))
+            ? 'PROMPT_TOO_LONG'
+            : 'INVALID_PROMPT';
+          throw new PodError(code, validated.errors[0] || 'Prompt quality check failed');
+        }
+        promptText = input.promptOverride!;
+      } else {
+        const caps = await this.getCapabilities();
+        const rendered = this.prompts.render({
+          templateId: input.templateId,
+          templateVersion: input.templateVersion,
+          variables: {
+            sku: normalizedSku,
+            product_category: category.label,
+            product_name: input.productName,
+            source_image_filename: stagedSource.fileName,
+            duration_seconds: input.durationSeconds,
+            aspect_ratio: input.aspectRatio,
+            review_style: input.reviewStyle,
+          },
+          categoryGroup: category.promptGroup,
+          maxChars: this.config.promptMaxChars,
+          supportsDuration: caps.supportedDurations.length > 0,
+          supportsAspectRatio: caps.supportedAspectRatios.length > 0,
+        });
+
+        if (rendered.errors.length > 0 || !rendered.quality.passed) {
+          const code = rendered.errors.some((e) => e.startsWith('PROMPT_TOO_LONG'))
+            ? 'PROMPT_TOO_LONG'
+            : 'INVALID_PROMPT';
+          throw new PodError(code, rendered.errors[0] || 'Prompt rendering or quality check failed');
+        }
+        promptText = rendered.text;
+      }
     }
 
     if (input.templateId === CALENDAR_TWO_CLIP_TEMPLATE_ID && !splitTwoClipPrompt(promptText)) {
@@ -297,9 +359,10 @@ export class JobOrchestrator extends EventEmitter {
         createdFiles.push(artworkAssetFile.absPath);
       }
 
+      const snapshotLabel = plan ? `${input.templateVersion}-${plan.modeId}` : (input.templateVersion || 'v1');
       promptSnapshotFile = await this.media.writePromptSnapshot(
         normalizedSku,
-        input.templateVersion || 'v1',
+        snapshotLabel,
         promptText
       );
       createdFiles.push(promptSnapshotFile.absPath);
@@ -334,11 +397,12 @@ export class JobOrchestrator extends EventEmitter {
           promptTemplateId: input.templateId,
           promptTemplateVersion: input.templateVersion,
           promptSha256: promptSnapshotFile!.sha256,
-          promptOverridden: Boolean(input.promptOverride && input.promptOverride.trim().length > 0),
+          promptOverridden,
           durationSeconds: input.durationSeconds ?? null,
           aspectRatio: input.aspectRatio ?? null,
           idempotencyKey: input.clientRequestId,
           regeneratedFromJobId: null,
+          creativePlan: plan,
         });
 
         if (isCalendar && artworkAssetFile) {
@@ -394,6 +458,7 @@ export class JobOrchestrator extends EventEmitter {
       jobId: job.id,
       sku: job.skuSnapshot,
       employeeId,
+      ...(plan ? { conceptMode: plan.modeId } : {}),
     });
 
     this.scheduleProcessQueue();
@@ -514,6 +579,7 @@ export class JobOrchestrator extends EventEmitter {
         aspectRatio: original.aspectRatio,
         idempotencyKey: clientRequestId,
         regeneratedFromJobId: original.id,
+        creativePlan: original.creativePlan ?? null,
       });
       // The regenerated job reuses the original prompt snapshot file (same text, same sha256).
       this.db.assets.insert({
@@ -1503,6 +1569,23 @@ export class JobOrchestrator extends EventEmitter {
       // 3. Write sanitized metadata json (no prompt text, no absolute paths)
       const baseName = path.parse(storedVideo.relPath).name;
       const completedAt = nowIso();
+      let conceptMetadata: Record<string, unknown> | undefined;
+      if (job.creativePlan) {
+        const desc = this.prompts.describeConcept(job.creativePlan);
+        conceptMetadata = {
+          ...job.creativePlan,
+          summary: desc?.summary ?? '',
+          labels: desc?.labels ?? {
+            mode: job.creativePlan.modeId,
+            script: job.creativePlan.scriptId,
+            scene: job.creativePlan.sceneId,
+            cast: job.creativePlan.castId,
+            lighting: job.creativePlan.lightingId,
+            mood: job.creativePlan.moodId,
+          },
+        };
+      }
+
       const metadata: Record<string, unknown> = {
         jobId: job.id,
         productId: job.productId,
@@ -1517,6 +1600,7 @@ export class JobOrchestrator extends EventEmitter {
         videoBytes: storedVideo.bytes,
         createdAt: job.createdAt,
         completedAt,
+        ...(conceptMetadata ? { concept: conceptMetadata } : {}),
         ...(stitched ? { twoClip: { clips: 2 } } : {}),
         ...(compositionReport
           ? {
@@ -1643,6 +1727,7 @@ export class JobOrchestrator extends EventEmitter {
       videoUrl: videoAsset ? `pod-media://asset/${videoAsset.id}` : null,
       videoAssetId: videoAsset?.id ?? null,
       interiorArtworkUrl: artworkAsset ? `pod-media://asset/${artworkAsset.id}` : null,
+      concept: job.creativePlan ? this.prompts.describeConcept(job.creativePlan) : null,
       elapsedMs,
       progress: this.jobProgress.get(job.id) ?? null,
       nextActions: nextActionsFor(job, caps),
@@ -1676,6 +1761,7 @@ export class JobOrchestrator extends EventEmitter {
       videoUrl: videoAsset ? `pod-media://asset/${videoAsset.id}` : null,
       videoAssetId: videoAsset?.id ?? null,
       interiorArtworkUrl: artworkAsset ? `pod-media://asset/${artworkAsset.id}` : null,
+      concept: job.creativePlan ? this.prompts.describeConcept(job.creativePlan) : null,
       elapsedMs,
       progress: this.jobProgress.get(job.id) ?? null,
       nextActions: nextActionsFor(job, null),

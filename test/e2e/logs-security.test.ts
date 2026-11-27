@@ -359,4 +359,141 @@ The interior page must be a clean, warm-cream, matte blank paper surface.
 
     db.close();
   });
+
+  it('concept template logs contain no prompt text and no API key, and conceptMode id is logged safely', async () => {
+    server.setBehavior('healthy');
+    const logsDir = path.join(tempRoot, 'logs-concept');
+    const logger = createLogger({
+      dir: logsDir,
+      retentionDays: 30,
+      level: 'debug',
+    });
+
+    const libraryRoot = path.join(tempRoot, 'library-concept');
+    const media = createMediaLibrary({
+      root: libraryRoot,
+      tempDir: path.join(libraryRoot, '.tmp'),
+      maxSourceBytes: 15 * 1024 * 1024,
+      maxSourcePixels: 4096 * 4096,
+      maxVideoBytes: 50 * 1024 * 1024,
+    });
+
+    const db = openDatabase(path.join(tempRoot, 'concept-sec.db'));
+
+    const prompts = createPromptService({
+      builtinDir: path.resolve('prompts'),
+      adminDir: path.join(tempRoot, 'admin-prompts'),
+      companyMasterPath: null,
+      conceptLibraryDir: path.resolve('prompts/concepts/tshirt'),
+      conceptHistory: () => db.jobs.listRecentCreativePlans('tshirt-concepts', 200),
+    });
+
+    const config: AppConfig = {
+      providerMode: 'bridge',
+      musePlatformOrigin: 'https://muse.ai',
+      bridgeBaseUrl: serverBaseUrl,
+      promptMasterPath: null,
+      libraryRoot,
+      dataDir: tempRoot,
+      promptMaxChars: 32000,
+      pollIntervalMs: 50,
+      pollMaxIntervalMs: 200,
+      maxSourceBytes: 15 * 1024 * 1024,
+      maxSourcePixels: 4096 * 4096,
+      maxVideoBytes: 50 * 1024 * 1024,
+      logRetentionDays: 30,
+      adminUsers: ['admin'],
+      categories: [
+        { id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' },
+      ],
+      isDev: true,
+    };
+
+    const provider = new RestBridgeMuseProvider({
+      config,
+      getApiKey: () => SECRET_API_KEY,
+      logger,
+    });
+
+    const imageStaging = new ImageStagingService();
+    const orchestrator = new JobOrchestrator({
+      db,
+      media,
+      prompts,
+      provider,
+      config,
+      logger,
+      imageStaging,
+      compositor: createUnavailableCompositor(),
+    });
+
+    const imgPath = path.join(tempRoot, 'tee-sec.png');
+    fs.writeFileSync(imgPath, buildPngBuffer(100, 100));
+    const info = await media.validateImage(imgPath);
+    const staged = imageStaging.stage(imgPath, info);
+
+    const rendered = prompts.render({
+      templateId: 'tshirt-concepts',
+      templateVersion: 'placeholder-v1',
+      variables: {
+        sku: 'TS-SEC01',
+        product_category: 'T-shirt',
+        source_image_filename: 'tee-sec.png',
+      },
+      categoryGroup: 'apparel',
+      maxChars: 32000,
+      supportsDuration: true,
+      supportsAspectRatio: true,
+      concept: { seed: 99999 },
+    });
+
+    expect(rendered.concept?.plan).toBeDefined();
+    const plan = rendered.concept!.plan;
+
+    const view = await orchestrator.createJob(
+      {
+        clientRequestId: newId(),
+        sourceToken: staged.token,
+        templateId: 'tshirt-concepts',
+        templateVersion: 'placeholder-v1',
+        sku: 'TS-SEC01',
+        categoryId: 't-shirt',
+        conceptPlan: plan,
+      },
+      'employee-concept-audit'
+    );
+
+    await waitForJobState(db, view.job.id, 'SUCCEEDED', 8000);
+    orchestrator.stop();
+
+    await logger.flush();
+
+    const logFiles = fs.readdirSync(logsDir).filter((f) => f.endsWith('.log'));
+    expect(logFiles.length).toBeGreaterThan(0);
+
+    let allLogContent = '';
+    for (const f of logFiles) {
+      allLogContent += fs.readFileSync(path.join(logsDir, f), 'utf-8') + '\n';
+    }
+
+    // 1. API key must NEVER appear in the logs
+    expect(allLogContent).not.toContain(SECRET_API_KEY);
+
+    // 2. Prompt text must NEVER appear in the logs
+    expect(allLogContent).not.toContain(rendered.text);
+    // Take a distinctive 40-char slice from rendered text
+    const textSlice = rendered.text.slice(50, 100).trim();
+    if (textSlice.length > 20) {
+      expect(allLogContent).not.toContain(textSlice);
+    }
+
+    // 3. conceptMode id is logged safely
+    expect(allLogContent).toContain(`"conceptMode":"${plan.modeId}"`);
+
+    // 4. No absolute paths
+    expect(allLogContent).not.toContain(tempRoot);
+    expect(allLogContent).not.toContain(libraryRoot);
+
+    db.close();
+  });
 });
