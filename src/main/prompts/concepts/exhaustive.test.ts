@@ -217,8 +217,8 @@ describe('concepts exhaustive test', () => {
       // Held-review text starts with tshirt-review body and contains its two-garment heading
       if (mode.id === 'held-review') {
         const tshirtReview = service.getTemplate('tshirt-review');
-        expect(res.text.startsWith(tshirtReview.body.trim().slice(0, 50))).toBe(true);
-        expect(res.text.includes('TWO SEPARATE GARMENTS') || res.text.includes('Two separate garments') || res.text.toLowerCase().includes('two separate garments')).toBe(true);
+        expect(res.text.startsWith(tshirtReview.body.trim())).toBe(true);
+        expect(res.text).toContain('TWO INDEPENDENT GARMENTS');
       } else {
         // No composed mode contains composedForbiddenPhrases
         const lower = res.text.toLowerCase();
