@@ -3,9 +3,24 @@ import type { AspectRatio } from '@shared/provider';
 import { CALENDAR_TWO_CLIP_TEMPLATE_ID, isCalendarTemplateId } from '@shared/prompt';
 import type { PromptTemplateSummary, RenderedPrompt } from '@shared/prompt';
 import type { CreateJobInput, StagedImage } from '@shared/ipc';
+import { isConceptCategory, isConceptTemplateId, type CreativePlan } from '@shared/concepts';
 
 export function makeTemplateKey(tpl: { id: string; version: string }): string {
   return `${tpl.id}@@${tpl.version}`;
+}
+
+export function generateConceptSeed(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+}
+
+export function findConceptTemplate(templates: PromptTemplateSummary[]): PromptTemplateSummary | null {
+  const conceptTemplates = templates.filter((t) => isConceptTemplateId(t.id));
+  if (conceptTemplates.length === 0) return null;
+  const defaultTpl =
+    conceptTemplates.find((t) => t.isDefault && !t.isPlaceholder) ??
+    conceptTemplates.find((t) => t.isDefault);
+  if (defaultTpl) return defaultTpl;
+  return conceptTemplates[conceptTemplates.length - 1] ?? null;
 }
 
 /**
@@ -26,7 +41,7 @@ export function findCalendarTemplate(templates: PromptTemplateSummary[]): Prompt
 }
 
 export function findDefaultNonCalendarTemplate(templates: PromptTemplateSummary[]): PromptTemplateSummary | null {
-  const nonCalTemplates = templates.filter((t) => !isCalendarTemplateId(t.id));
+  const nonCalTemplates = templates.filter((t) => !isCalendarTemplateId(t.id) && !isConceptTemplateId(t.id));
   if (nonCalTemplates.length === 0) return templates[0] ?? null;
   return (
     nonCalTemplates.find((t) => t.isDefault && !t.isPlaceholder) ??
@@ -50,6 +65,13 @@ export function pickTemplateForCategory(params: PickTemplateParams): string {
   const isNewCal = newCategory?.promptGroup === 'calendar';
   const isPrevCal = prevCategory?.promptGroup === 'calendar';
 
+  const conceptTpl = findConceptTemplate(templates);
+  const hasConceptTpl = conceptTpl !== null;
+  const isNewConcept = Boolean(hasConceptTpl && newCategory && isConceptCategory(newCategory.id));
+  const isPrevConcept = Boolean(hasConceptTpl && prevCategory && isConceptCategory(prevCategory.id));
+
+  const categoryChanged = prevCategory?.id !== newCategory?.id;
+
   if (isNewCal) {
     if (!isPrevCal) {
       // Switched into calendar: select calendar-review (default / latest version)
@@ -65,9 +87,21 @@ export function pickTemplateForCategory(params: PickTemplateParams): string {
     return calTpl ? makeTemplateKey(calTpl) : '';
   }
 
-  // New category is non-calendar
-  if (isPrevCal) {
-    // Switched from calendar to non-calendar: restore the previous non-calendar default
+  if (isNewConcept && conceptTpl) {
+    if (categoryChanged && !isPrevConcept) {
+      // Switched into concept category: select concept template
+      return makeTemplateKey(conceptTpl);
+    }
+    // Already in concept category or no category change: manual choice is kept
+    if (currentTemplateKey) {
+      return currentTemplateKey;
+    }
+    return makeTemplateKey(conceptTpl);
+  }
+
+  // New category is non-calendar, non-concept
+  if (isPrevCal || isPrevConcept) {
+    // Switched from calendar or concept to non-calendar: restore the previous non-calendar default
     if (params.defaultNonCalendarKey) {
       return params.defaultNonCalendarKey;
     }
@@ -139,6 +173,8 @@ export interface BuildPayloadParams {
   promptOverride?: string;
   durationSeconds?: number;
   aspectRatio?: AspectRatio;
+  conceptSeed?: number;
+  conceptPlan?: CreativePlan | null;
 }
 
 export function buildCreateJobPayload(params: BuildPayloadParams): CreateJobInput {
@@ -155,6 +191,8 @@ export function buildCreateJobPayload(params: BuildPayloadParams): CreateJobInpu
     promptOverride,
     durationSeconds,
     aspectRatio,
+    conceptSeed,
+    conceptPlan,
   } = params;
 
   const payload: CreateJobInput = {
@@ -169,6 +207,15 @@ export function buildCreateJobPayload(params: BuildPayloadParams): CreateJobInpu
 
   if (isCalendar && interiorArtworkStaged) {
     payload.interiorArtworkToken = interiorArtworkStaged.token;
+  }
+
+  if (isConceptTemplateId(templateId)) {
+    if (conceptSeed !== undefined) {
+      payload.conceptSeed = conceptSeed;
+    }
+    if (conceptPlan) {
+      payload.conceptPlan = conceptPlan;
+    }
   }
 
   if (productName && productName.trim()) {

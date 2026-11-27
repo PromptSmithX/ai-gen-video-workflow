@@ -31,10 +31,42 @@ import type {
 } from '@shared/ipc';
 import { DEFAULT_CATEGORIES } from '@shared/domain';
 import { JOB_STATE_LABELS } from '@shared/job-state';
+import {
+  CONCEPT_TEMPLATE_ID,
+  type ConceptDescription,
+  type ConceptModeSummary,
+  type ConceptView,
+  type CreativePlan,
+} from '@shared/concepts';
 import { z } from 'zod';
+
+export const FAKE_CONCEPT_MODES: ConceptModeSummary[] = [
+  { id: 'held-review', label: 'Classic Held Product Review', risk: 'low', defaultWeight: 25, weight: 25, available: true },
+  { id: 'flat-lay', label: 'Flat Lay Product Review', risk: 'low', defaultWeight: 20, weight: 20, available: true },
+  { id: 'hanger', label: 'Hanger / Closet Reveal', risk: 'low', defaultWeight: 15, weight: 15, available: true },
+  { id: 'try-on', label: 'Try-on / Fit Check', risk: 'medium', defaultWeight: 15, weight: 15, available: true },
+  { id: 'detail-tour', label: 'Cinematic Detail Tour', risk: 'low', defaultWeight: 10, weight: 10, available: true },
+  { id: 'mirror-ootd', label: 'Mirror Selfie / OOTD', risk: 'medium', defaultWeight: 8, weight: 8, available: true },
+  { id: 'unboxing', label: 'Unboxing / Gift Reveal', risk: 'high', defaultWeight: 5, weight: 5, available: true },
+  { id: 'lifestyle', label: 'Lifestyle / Social Story', risk: 'high', defaultWeight: 2, weight: 2, available: true },
+];
 
 // Default initial templates
 const INITIAL_TEMPLATES: PromptTemplate[] = [
+  {
+    id: CONCEPT_TEMPLATE_ID,
+    version: '1.0.0',
+    title: 'T-Shirt Concept Composer',
+    isPlaceholder: true,
+    source: 'builtin',
+    isDefault: true,
+    createdAt: '2026-11-26T00:00:00.000Z',
+    note: 'PLACEHOLDER - Dynamic composition from concept library',
+    body: `A dynamic composed concept video for {{sku}} ({{product_category}}).
+Mode and creative direction dynamically planned from the concept library.
+Original design and graphics are preserved accurately.`,
+    conceptModes: FAKE_CONCEPT_MODES,
+  },
   {
     id: 'product-review',
     version: 'v2',
@@ -170,6 +202,7 @@ export class FakeApiStore {
     adminUsers: ['admin', 'supervisor'],
     defaultTemplateId: 'product-review',
     defaultTemplateVersion: 'v2',
+    conceptWeights: null,
   };
 
   private providerStatus = {
@@ -207,8 +240,8 @@ export class FakeApiStore {
       providerReferenceId: 'ref_101',
       providerAssetId: 'asset_101',
       sourceAssetId: 'source_1',
-      promptTemplateId: 'product-review',
-      promptTemplateVersion: 'v2',
+      promptTemplateId: CONCEPT_TEMPLATE_ID,
+      promptTemplateVersion: '1.0.0',
       promptSha256: 'abc123456789',
       promptOverridden: false,
       durationSeconds: 5,
@@ -220,6 +253,19 @@ export class FakeApiStore {
       reviewStatus: 'approved',
       segment: 0,
       segmentAPath: null,
+      creativePlan: {
+        libraryId: CONCEPT_TEMPLATE_ID,
+        libraryVersion: '1.0.0',
+        seed: 42,
+        modeId: 'held-review',
+        scriptId: 'held-review-script-a',
+        sceneId: 'neutral-studio',
+        castId: 'hands-only',
+        lightingId: 'soft-studio-daylight',
+        moodId: 'casual-upbeat',
+        shotStructure: 'single',
+        forcedMode: false,
+      },
       submitIntentAt: new Date(now - 120000).toISOString(),
       acceptedAt: new Date(now - 110000).toISOString(),
       completedAt: new Date(now - 60000).toISOString(),
@@ -237,6 +283,17 @@ export class FakeApiStore {
       sourceUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="%23e2e8f0"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="20" fill="%23475569">TS-001 Mockup</text></svg>',
       videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
       videoAssetId: 'asset_101',
+      concept: {
+        summary: 'Classic Held Product Review · Neutral Studio · Hands only · Soft Studio Daylight',
+        labels: {
+          mode: 'Classic Held Product Review',
+          script: 'Classic Held Product Review — Script A',
+          scene: 'Neutral Studio',
+          cast: 'Hands only',
+          lighting: 'Soft Studio Daylight',
+          mood: 'Casual & Upbeat',
+        },
+      },
       elapsedMs: 60000,
       progress: 1.0,
       nextActions: computeJobNextActions(demoJob1),
@@ -492,16 +549,26 @@ export class FakeApiStore {
       prompts: {
         listTemplates: async () => ({
           ok: true,
-          data: this.templates.map((t) => ({
-            id: t.id,
-            version: t.version,
-            title: t.title,
-            isPlaceholder: t.isPlaceholder,
-            source: t.source,
-            isDefault: t.isDefault,
-            createdAt: t.createdAt,
-            note: t.note,
-          })),
+          data: this.templates.map((t) => {
+            const summary: PromptTemplateSummary = {
+              id: t.id,
+              version: t.version,
+              title: t.title,
+              isPlaceholder: t.isPlaceholder,
+              source: t.source,
+              isDefault: t.isDefault,
+              createdAt: t.createdAt,
+              note: t.note,
+            };
+            if (t.id === CONCEPT_TEMPLATE_ID) {
+              const weights = this.settings.conceptWeights;
+              summary.conceptModes = FAKE_CONCEPT_MODES.map((m) => ({
+                ...m,
+                weight: weights && weights[m.id] !== undefined ? weights[m.id]! : m.defaultWeight,
+              }));
+            }
+            return summary;
+          }),
         }),
 
         getTemplate: async (input: z.infer<typeof GetTemplateInput>) => {
@@ -516,6 +583,81 @@ export class FakeApiStore {
         },
 
         preview: async (input: PromptPreviewInput) => {
+          if (input.templateId === CONCEPT_TEMPLATE_ID) {
+            const seed = input.conceptSeed ?? 0;
+            const modes = FAKE_CONCEPT_MODES;
+            let chosenMode = modes[seed % 8]!;
+            let forcedMode = false;
+            if (input.conceptModeId && input.conceptModeId !== 'auto') {
+              const forced = modes.find((m) => m.id === input.conceptModeId);
+              if (forced) {
+                chosenMode = forced;
+                forcedMode = true;
+              }
+            }
+
+            const plan: CreativePlan = {
+              libraryId: CONCEPT_TEMPLATE_ID,
+              libraryVersion: '1.0.0',
+              seed,
+              modeId: chosenMode.id,
+              scriptId: `${chosenMode.id}-script-a`,
+              sceneId: 'neutral-studio',
+              castId: 'presenter-waist-up',
+              lightingId: 'soft-studio-daylight',
+              moodId: 'casual-upbeat',
+              shotStructure: 'single',
+              forcedMode,
+            };
+
+            const labels = {
+              mode: chosenMode.label,
+              script: `${chosenMode.label} — Script A`,
+              scene: 'Neutral Studio',
+              cast: 'Presenter (Waist-Up)',
+              lighting: 'Soft Studio Daylight',
+              mood: 'Casual & Upbeat',
+            };
+
+            const summary = `${chosenMode.label} · Neutral Studio · Presenter (Waist-Up) · Soft Studio Daylight`;
+
+            const concept: ConceptView = {
+              summary,
+              labels,
+              plan,
+              checks: {
+                passed: true,
+                checks: [
+                  { id: 'library_matches', label: 'Library matches', passed: true },
+                  { id: 'mode_available', label: 'Mode available', passed: true },
+                  { id: 'script_in_mode', label: 'Script allowed in mode', passed: true },
+                  { id: 'options_allowed', label: 'Options allowed', passed: true },
+                  { id: 'options_compatible', label: 'Options mutually compatible', passed: true },
+                  { id: 'shot_structure_allowed', label: 'Shot structure allowed', passed: true },
+                  { id: 'no_forbidden_phrases', label: 'No forbidden phrases', passed: true },
+                  { id: 'within_length', label: 'Within length limit', passed: true },
+                  { id: 'quality_passed', label: 'Prompt quality rules passed', passed: true },
+                ],
+              },
+            };
+
+            const rendered = `Review for ${input.sku} (${input.productName || 'T-shirt'}). Presentation mode: ${chosenMode.label}. Preserves original artwork without redesign or color change. Natural fabric texture and plausible physical review movement.`;
+            const quality = evaluateQuality(rendered);
+
+            const result: RenderedPrompt = {
+              text: rendered,
+              chars: rendered.length,
+              maxChars: this.providerStatus.capabilities.maxPromptChars || 4000,
+              templateId: CONCEPT_TEMPLATE_ID,
+              templateVersion: '1.0.0',
+              isPlaceholder: true,
+              quality,
+              errors: [],
+              concept,
+            };
+            return { ok: true, data: result };
+          }
+
           const t = this.templates.find(
             (tpl) => tpl.id === input.templateId && (!input.templateVersion || tpl.version === input.templateVersion),
           ) ?? this.templates[0];
@@ -648,6 +790,7 @@ export class FakeApiStore {
             idempotencyKey: input.clientRequestId,
             attempt: 1,
             regeneratedFromJobId: null,
+            creativePlan: input.conceptPlan ?? null,
             reviewStatus: 'pending',
             segment: 0,
             segmentAPath: null,
@@ -660,6 +803,23 @@ export class FakeApiStore {
             updatedAt: new Date().toISOString(),
           };
 
+          let conceptDesc: ConceptDescription | undefined = undefined;
+          if (newJob.creativePlan) {
+            const mode = FAKE_CONCEPT_MODES.find((m) => m.id === newJob.creativePlan?.modeId);
+            const modeLabel = mode?.label ?? (newJob.creativePlan.modeId || 'Concept');
+            conceptDesc = {
+              summary: `${modeLabel} · Neutral Studio · Presenter (Waist-Up) · Soft Studio Daylight`,
+              labels: {
+                mode: modeLabel,
+                script: `${modeLabel} — Script A`,
+                scene: 'Neutral Studio',
+                cast: 'Presenter (Waist-Up)',
+                lighting: 'Soft Studio Daylight',
+                mood: 'Casual & Upbeat',
+              },
+            };
+          }
+
           const view: JobView = {
             job: newJob,
             stateLabel: JOB_STATE_LABELS.QUEUED,
@@ -669,6 +829,7 @@ export class FakeApiStore {
             interiorArtworkUrl: input.interiorArtworkToken
               ? 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="%23fef3c7"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="14" fill="%2392400e">Artwork: ' + input.sku + '</text></svg>'
               : null,
+            concept: conceptDesc,
             videoUrl: null,
             videoAssetId: null,
             elapsedMs: 0,
@@ -766,6 +927,7 @@ export class FakeApiStore {
             idempotencyKey: input.clientRequestId,
             attempt: 1,
             regeneratedFromJobId: existing.job.id,
+            creativePlan: existing.job.creativePlan ?? null,
             reviewStatus: 'pending',
             errorCode: null,
             safeErrorMessage: null,
@@ -775,6 +937,7 @@ export class FakeApiStore {
           const newView: JobView = {
             ...existing,
             job: newJob,
+            concept: existing.concept,
             stateLabel: JOB_STATE_LABELS.QUEUED,
             progress: null,
             videoUrl: null,
@@ -932,6 +1095,7 @@ export class FakeApiStore {
           this.settings = {
             ...this.settings,
             ...input,
+            conceptWeights: input.conceptWeights !== undefined ? input.conceptWeights : this.settings.conceptWeights,
             categories: input.categories ?? this.settings.categories,
             adminUsers: input.adminUsers ?? this.settings.adminUsers,
           };

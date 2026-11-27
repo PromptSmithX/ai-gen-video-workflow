@@ -253,6 +253,61 @@ describe('Queue Screen', () => {
     // Calendar badge is rendered
     expect(screen.getByText('Calendar')).toBeDefined();
   });
+
+  it('shows the concept summary line for a concept job and nothing for other jobs', async () => {
+    const conceptJob: JobView = {
+      ...activeJobNoProgress,
+      job: {
+        ...activeJobNoProgress.job,
+        id: 'job-concept-1',
+        skuSnapshot: 'TS-CONCEPT',
+      },
+      category: 'T-shirt',
+      concept: {
+        summary: 'Flat Lay Product Review · Bed surface · Hands only · Soft window daylight',
+        labels: {
+          mode: 'Flat Lay',
+          script: 'Standard',
+          scene: 'Bed surface',
+          cast: 'Hands only',
+          lighting: 'Soft window daylight',
+          mood: null,
+        },
+      },
+    };
+
+    const regularJob: JobView = {
+      ...activeJobNoProgress,
+      job: {
+        ...activeJobNoProgress.job,
+        id: 'job-regular-1',
+        skuSnapshot: 'TS-REGULAR',
+      },
+      category: 'T-shirt',
+      concept: undefined,
+    };
+
+    mockList.mockResolvedValueOnce({
+      ok: true,
+      data: [conceptJob, regularJob],
+    });
+
+    render(<Queue />);
+
+    await waitFor(() => {
+      expect(screen.getByText('TS-CONCEPT')).toBeDefined();
+      expect(screen.getByText('TS-REGULAR')).toBeDefined();
+    });
+
+    // Summary line is shown for the concept job
+    expect(
+      screen.getByText('Flat Lay Product Review · Bed surface · Hands only · Soft window daylight'),
+    ).toBeDefined();
+
+    // Verify row for regular job does not have any concept summary
+    const regularRow = screen.getByText('TS-REGULAR').closest('tr');
+    expect(regularRow?.textContent).not.toContain('Flat Lay Product Review');
+  });
 });
 
 function withinRow(row: HTMLElement, buttonText: string): HTMLElement | null {

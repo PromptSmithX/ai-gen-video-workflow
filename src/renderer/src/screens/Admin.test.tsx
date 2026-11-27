@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Admin } from './Admin';
 import { setApiOverride } from '../api';
 import type { PodApi, ProviderStatus } from '@shared/ipc';
@@ -28,7 +28,20 @@ describe('Admin Screen', () => {
       catalog: { listCategories: vi.fn() },
       prompts: {
         listTemplates: vi.fn().mockResolvedValue({ ok: true, data: [] }),
-        getTemplate: vi.fn(),
+        getTemplate: vi.fn().mockResolvedValue({
+          ok: true,
+          data: {
+            id: 'product-review',
+            version: 'v2',
+            title: 'Product Review',
+            body: 'Sample body',
+            isDefault: true,
+            isPlaceholder: false,
+            source: 'builtin',
+            createdAt: null,
+            note: null,
+          },
+        }),
         preview: vi.fn(),
         validate: vi.fn(),
         saveVersion: vi.fn(),
@@ -36,7 +49,7 @@ describe('Admin Screen', () => {
       },
       jobs: {
         create: vi.fn(),
-        list: vi.fn(),
+        list: vi.fn().mockResolvedValue({ ok: true, data: [] }),
         get: vi.fn(),
         retry: vi.fn(),
         regenerate: vi.fn(),
@@ -128,5 +141,231 @@ describe('Admin Screen', () => {
     const calendarOption = options.find((opt) => (opt as HTMLOptionElement).value === 'calendar');
     expect(calendarOption).toBeDefined();
     expect(calendarOption?.textContent).toBe('Calendar');
+  });
+
+  it('Save as New Version is disabled for the concept template, while Set as Default stays enabled', async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'tshirt-concepts',
+          version: 'v1',
+          title: 'T-Shirt Concepts',
+          isPlaceholder: false,
+          source: 'company',
+          isDefault: false,
+          createdAt: '2026-11-20',
+          note: null,
+          conceptModes: [
+            { id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 100, weight: 100, available: true },
+          ],
+        },
+      ],
+    });
+    mockApi.prompts.getTemplate = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'tshirt-concepts',
+        version: 'v1',
+        title: 'T-Shirt Concepts',
+        body: 'Concept template body',
+        isDefault: false,
+        isPlaceholder: false,
+        source: 'company',
+        createdAt: '2026-11-20',
+        note: null,
+      },
+    });
+
+    render(
+      <ToastProvider>
+        <Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} />
+      </ToastProvider>,
+    );
+
+    // Switch to Prompt Master tab
+    fireEvent.click(screen.getByRole('tab', { name: /Prompt Master/i }));
+
+    // Wait for template to load
+    await waitFor(() => {
+      expect(screen.getByText(/This template is composed from library files/i)).toBeDefined();
+    });
+
+    // Save as New Version button must be disabled
+    const saveBtn = screen.getByRole('button', { name: /Save New Version/i });
+    expect((saveBtn as HTMLButtonElement).disabled).toBe(true);
+
+    // Set as Default button must stay enabled
+    const setDefaultBtn = screen.getByRole('button', { name: /Set as Default/i });
+    expect((setDefaultBtn as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('saving weights calls updateSettings with conceptWeights, and reset sends null', async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'tshirt-concepts',
+          version: 'v1',
+          title: 'T-Shirt Concepts',
+          isPlaceholder: false,
+          source: 'company',
+          isDefault: true,
+          createdAt: '2026-11-20',
+          note: null,
+          conceptModes: [
+            { id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 100, weight: 100, available: true },
+          ],
+        },
+      ],
+    });
+    mockApi.prompts.getTemplate = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'tshirt-concepts',
+        version: 'v1',
+        title: 'T-Shirt Concepts',
+        body: 'Concept template body',
+        isDefault: true,
+        isPlaceholder: false,
+        source: 'company',
+        createdAt: '2026-11-20',
+        note: null,
+      },
+    });
+    mockApi.admin.updateSettings = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {},
+    });
+
+    render(
+      <ToastProvider>
+        <Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Prompt Master/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Concept modes')).toBeDefined();
+    });
+
+    // Find the weight input for Flat Lay
+    const weightInput = screen.getByLabelText(/Flat Lay Weight/i);
+    expect(weightInput).toBeDefined();
+    fireEvent.change(weightInput, { target: { value: '350' } });
+
+    // Click Save weights
+    const saveWeightsBtn = screen.getByRole('button', { name: /Save weights/i });
+    fireEvent.click(saveWeightsBtn);
+
+    await waitFor(() => {
+      expect(mockApi.admin.updateSettings).toHaveBeenCalledWith({
+        conceptWeights: { 'flat-lay': 350 },
+      });
+    });
+
+    // Click Reset to library weights
+    const resetWeightsBtn = screen.getByRole('button', { name: /Reset to library weights/i });
+    fireEvent.click(resetWeightsBtn);
+
+    await waitFor(() => {
+      expect(mockApi.admin.updateSettings).toHaveBeenCalledWith({
+        conceptWeights: null,
+      });
+    });
+  });
+
+  it('approval counts per mode are computed correctly from jobs list', async () => {
+    mockApi.prompts.getTemplate = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'tshirt-concepts',
+        version: 'v1',
+        title: 'T-Shirt Concepts',
+        body: 'Concept template body',
+        isDefault: true,
+        isPlaceholder: false,
+        source: 'company',
+        createdAt: '2026-11-20',
+        note: null,
+      },
+    });
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'tshirt-concepts',
+          version: 'v1',
+          title: 'T-Shirt Concepts',
+          isPlaceholder: false,
+          source: 'company',
+          isDefault: true,
+          createdAt: '2026-11-20',
+          note: null,
+          conceptModes: [
+            { id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 100, weight: 100, available: true },
+            { id: 'ghost-mannequin', label: 'Ghost Mannequin', risk: 'low', defaultWeight: 150, weight: 150, available: true },
+          ],
+        },
+      ],
+    });
+    mockApi.jobs.list = vi.fn().mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          job: {
+            id: 'j1',
+            reviewStatus: 'approved',
+            creativePlan: { modeId: 'flat-lay' },
+          },
+        },
+        {
+          job: {
+            id: 'j2',
+            reviewStatus: 'rejected',
+            creativePlan: { modeId: 'flat-lay' },
+          },
+        },
+        {
+          job: {
+            id: 'j3',
+            reviewStatus: 'pending',
+            creativePlan: { modeId: 'flat-lay' },
+          },
+        },
+        {
+          job: {
+            id: 'j4',
+            reviewStatus: 'approved',
+            creativePlan: { modeId: 'ghost-mannequin' },
+          },
+        },
+        {
+          job: {
+            id: 'j5',
+            reviewStatus: 'approved',
+            // No creativePlan
+          },
+        },
+      ],
+    });
+
+    render(
+      <ToastProvider>
+        <Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Prompt Master/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Concept modes')).toBeDefined();
+    });
+
+    // flat-lay: 1 approved, 1 rejected, 3 total -> "1 / 1 / 3"
+    expect(screen.getByText('1 / 1 / 3')).toBeDefined();
+    // ghost-mannequin: 1 approved, 0 rejected, 1 total -> "1 / 0 / 1"
+    expect(screen.getByText('1 / 0 / 1')).toBeDefined();
   });
 });
