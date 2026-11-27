@@ -820,4 +820,332 @@ describe('CreateVideo Screen', () => {
     const generateBtn = screen.getByRole('button', { name: /Generate video/i });
     expect(generateBtn.hasAttribute('disabled')).toBe(true);
   });
+
+  describe('Concept Template Integration', () => {
+    const conceptTemplateSummary = {
+      id: 'tshirt-concepts',
+      version: 'v1',
+      title: 'T-Shirt Concepts',
+      isPlaceholder: false,
+      source: 'company' as const,
+      isDefault: true,
+      createdAt: '2026-11-20',
+      note: null,
+      conceptModes: [
+        { id: 'flat-lay', label: 'Flat Lay', risk: 'low' as const, defaultWeight: 100, weight: 100, available: true },
+        { id: 'ghost-mannequin', label: 'Ghost Mannequin', risk: 'low' as const, defaultWeight: 150, weight: 150, available: true },
+      ],
+    };
+
+    const makeMockConcept = (seed: number, modeId = 'flat-lay') => {
+      const plan = {
+        libraryId: 'tshirt-concepts',
+        libraryVersion: '1.0.0',
+        seed,
+        modeId,
+        scriptId: 'standard',
+        sceneId: 'bed-surface',
+        castId: 'hands-only',
+        lightingId: 'soft-daylight',
+        moodId: 'moody',
+        shotStructure: 'single' as const,
+        forcedMode: modeId !== 'flat-lay',
+      };
+      return {
+        summary: `Concept Summary for seed ${seed} (${modeId})`,
+        labels: {
+          mode: modeId === 'flat-lay' ? 'Flat Lay' : 'Ghost Mannequin',
+          script: 'Standard Script',
+          scene: 'Bed surface',
+          cast: 'Hands only',
+          lighting: 'Soft daylight',
+          mood: 'Moody',
+        },
+        plan,
+        checks: {
+          passed: true,
+          checks: [
+            { id: 'library_matches' as const, label: 'Library matches', passed: true },
+            { id: 'mode_available' as const, label: 'Mode available', passed: true },
+          ],
+        },
+      };
+    };
+
+    beforeEach(() => {
+      mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({
+        ok: true,
+        data: [
+          conceptTemplateSummary,
+          {
+            id: 'product-review',
+            version: 'v2',
+            title: 'Product Review',
+            isPlaceholder: false,
+            source: 'builtin',
+            isDefault: false,
+            createdAt: '2026-11-20',
+            note: null,
+          },
+        ],
+      });
+
+      mockPromptPreview.mockImplementation(async (input) => {
+        const seed = input.conceptSeed ?? 99999;
+        const mode = input.conceptModeId ?? 'flat-lay';
+        const concept = input.templateId === 'tshirt-concepts' ? makeMockConcept(seed, mode) : undefined;
+        return {
+          ok: true,
+          data: {
+            text: `Rendered prompt for ${input.sku} with template ${input.templateId}`,
+            chars: 40,
+            maxChars: 4000,
+            templateId: input.templateId,
+            templateVersion: input.templateVersion ?? 'v1',
+            isPlaceholder: false,
+            concept,
+            quality: {
+              passed: true,
+              checks: [
+                { rule: 'preserve_artwork', label: 'Preserves original artwork and text', passed: true },
+              ],
+            },
+            errors: [],
+          },
+        };
+      });
+    });
+
+    it('concept card shows summary and labels from mocked preview', async () => {
+      render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+
+      // Stage mockup image
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+
+      // Set valid SKU
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      // Verify concept card is rendered
+      await waitFor(() => {
+        expect(screen.getByText('Concept')).toBeDefined();
+        expect(screen.getByText(/Concept Summary for seed/i)).toBeDefined();
+      });
+
+      // Verify labels
+      expect(screen.getByText('Bed surface')).toBeDefined();
+      expect(screen.getByText('Hands only')).toBeDefined();
+      expect(screen.getByText('Soft daylight')).toBeDefined();
+      expect(screen.getByText('Moody')).toBeDefined();
+    });
+
+    it('New concept calls preview again with a different conceptSeed; typing SKU keeps same seed', async () => {
+      render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      await waitFor(() => {
+        expect(mockPromptPreview).toHaveBeenCalled();
+      });
+
+      const initialCalls = mockPromptPreview.mock.calls.filter(
+        (c) => c[0].templateId === 'tshirt-concepts',
+      );
+      const firstSeed = initialCalls[initialCalls.length - 1]![0].conceptSeed;
+      expect(firstSeed).toBeDefined();
+
+      // Typing in SKU should preserve the seed
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-002' } });
+
+      await waitFor(() => {
+        const skuCalls = mockPromptPreview.mock.calls.filter(
+          (c) => c[0].templateId === 'tshirt-concepts' && c[0].sku === 'TS-002',
+        );
+        expect(skuCalls.length).toBeGreaterThan(0);
+        expect(skuCalls[skuCalls.length - 1]![0].conceptSeed).toBe(firstSeed);
+      });
+
+      // Clicking "New concept" should generate a new seed
+      const newConceptBtn = screen.getByRole('button', { name: /New concept/i });
+      fireEvent.click(newConceptBtn);
+
+      await waitFor(() => {
+        const afterNewCalls = mockPromptPreview.mock.calls.filter(
+          (c) => c[0].templateId === 'tshirt-concepts',
+        );
+        const latestSeed = afterNewCalls[afterNewCalls.length - 1]![0].conceptSeed;
+        expect(latestSeed).toBeDefined();
+        expect(latestSeed).not.toBe(firstSeed);
+      });
+    });
+
+    it('create payload carries conceptPlan equal to preview plan, also after editing prompt', async () => {
+      render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Concept Summary for seed/i)).toBeDefined();
+      });
+
+      // Edit prompt text
+      fireEvent.click(screen.getByRole('button', { name: /Edit prompt/i }));
+      const promptTextarea = screen.getByDisplayValue(/Rendered prompt for TS-001/i);
+      fireEvent.change(promptTextarea, { target: { value: 'Custom employee edited concept prompt' } });
+
+      // Notice should appear indicating concept is kept for tracking
+      expect(screen.getByText(/Edited text — the concept is kept for tracking/i)).toBeDefined();
+
+      // Click Generate
+      const generateBtn = screen.getByRole('button', { name: /Generate video/i });
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => {
+        expect(mockJobCreate).toHaveBeenCalled();
+      });
+
+      const payload = mockJobCreate.mock.calls[0]![0];
+      expect(payload.templateId).toBe('tshirt-concepts');
+      expect(payload.promptOverride).toBe('Custom employee edited concept prompt');
+      expect(payload.conceptSeed).toBeDefined();
+      expect(payload.conceptPlan).toBeDefined();
+      expect(payload.conceptPlan?.libraryId).toBe('tshirt-concepts');
+      expect(payload.conceptPlan?.modeId).toBe('flat-lay');
+    });
+
+    it('a failed create keeps the seed; a successful one changes it', async () => {
+      render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Concept Summary for seed/i)).toBeDefined();
+      });
+
+      // First create: FAIL
+      mockJobCreate.mockResolvedValueOnce({
+        ok: false,
+        error: { code: 'INTERNAL', message: 'Failed to create job' },
+      });
+
+      const generateBtn = screen.getByRole('button', { name: /Generate video/i });
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => {
+        expect(mockJobCreate).toHaveBeenCalledTimes(1);
+      });
+      const firstFailedSeed = mockJobCreate.mock.calls[0]![0].conceptSeed;
+
+      // Second create: SUCCEED
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => {
+        expect(mockJobCreate).toHaveBeenCalledTimes(2);
+      });
+      const secondCallSeed = mockJobCreate.mock.calls[1]![0].conceptSeed;
+      // Failed create kept the same seed
+      expect(secondCallSeed).toBe(firstFailedSeed);
+
+      // After success, a subsequent create (or preview) draws a new seed
+      await waitFor(() => {
+        const calls = mockPromptPreview.mock.calls.filter((c) => c[0].templateId === 'tshirt-concepts');
+        const latestSeed = calls[calls.length - 1]![0].conceptSeed;
+        expect(latestSeed).not.toBe(firstFailedSeed);
+      });
+    });
+
+    it('Mode select appears only for admins, and its value is sent as conceptModeId', async () => {
+      // 1. Non-admin render
+      const { unmount } = render(
+        <CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />,
+      );
+
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      await waitFor(() => {
+        expect(screen.getByText('Concept')).toBeDefined();
+      });
+
+      // Mode select should NOT be present for non-admins
+      expect(screen.queryByLabelText(/^Mode$/i)).toBeNull();
+
+      unmount();
+
+      // 2. Admin render
+      render(<CreateVideo isAdmin={true} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      await waitFor(() => {
+        expect(screen.getByText('Concept')).toBeDefined();
+      });
+
+      // Mode select IS present for admins
+      const modeSelect = screen.getByLabelText(/^Mode$/i);
+      expect(modeSelect).toBeDefined();
+
+      // Change Mode select to "ghost-mannequin"
+      fireEvent.change(modeSelect, { target: { value: 'ghost-mannequin' } });
+
+      await waitFor(() => {
+        const calls = mockPromptPreview.mock.calls.filter(
+          (c) => c[0].templateId === 'tshirt-concepts' && c[0].conceptModeId === 'ghost-mannequin',
+        );
+        expect(calls.length).toBeGreaterThan(0);
+      });
+    });
+
+    it('Non-concept templates send no concept fields', async () => {
+      render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('option', { name: /T-shirt \(apparel\)/i })).toBeDefined();
+      });
+
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+
+      // Select non-concept template (product-review)
+      fireEvent.change(screen.getByLabelText(/Prompt Template/i), { target: { value: 'product-review@@v2' } });
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-001' } });
+
+      await waitFor(() => {
+        expect(screen.queryByText('Concept')).toBeNull();
+      });
+
+      const generateBtn = screen.getByRole('button', { name: /Generate video/i });
+      await waitFor(() => expect(generateBtn.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => {
+        expect(mockJobCreate).toHaveBeenCalled();
+      });
+
+      const payload = mockJobCreate.mock.calls[0]![0];
+      expect(payload.templateId).toBe('product-review');
+      expect(payload.conceptSeed).toBeUndefined();
+      expect(payload.conceptPlan).toBeUndefined();
+      expect(payload.conceptModeId).toBeUndefined();
+    });
+  });
 });

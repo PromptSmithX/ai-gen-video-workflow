@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Library } from './Library';
 import { setApiOverride } from '../api';
 import type { PodApi, JobView } from '@shared/ipc';
@@ -120,7 +120,7 @@ describe('Library Screen', () => {
       images: { pick: vi.fn(), stageFile: vi.fn() },
       catalog: { listCategories: mockListCategories },
       prompts: {
-        listTemplates: vi.fn(),
+        listTemplates: vi.fn().mockResolvedValue({ ok: true, data: [] }),
         getTemplate: vi.fn(),
         preview: vi.fn(),
         validate: vi.fn(),
@@ -207,5 +207,140 @@ describe('Library Screen', () => {
     // Renders safely as single source mockup
     expect(screen.getByAltText(/Source for CAL-001/i)).toBeDefined();
     expect(screen.queryByAltText(/Interior Artwork for CAL-001/i)).toBeNull();
+  });
+
+  it('shows concept summary on card, lists labels in preview modal, and Mode filter hides other modes', async () => {
+    const conceptJobFlatLay: JobView = {
+      ...standardJob,
+      job: {
+        ...standardJob.job,
+        id: 'job-flat-lay',
+        skuSnapshot: 'TS-FLATLAY',
+        creativePlan: {
+          libraryId: 'tshirt-concepts',
+          libraryVersion: '1.0.0',
+          seed: 42,
+          modeId: 'flat-lay',
+          scriptId: 'standard',
+          sceneId: 'bed-surface',
+          castId: 'hands-only',
+          lightingId: 'soft-daylight',
+          moodId: 'moody',
+          shotStructure: 'single',
+          forcedMode: false,
+        },
+      },
+      concept: {
+        summary: 'Flat Lay · Bed surface · Hands only',
+        labels: {
+          mode: 'Flat Lay',
+          script: 'Standard',
+          scene: 'Bed surface',
+          cast: 'Hands only',
+          lighting: 'Soft daylight',
+          mood: 'Moody',
+        },
+      },
+    };
+
+    const conceptJobGhost: JobView = {
+      ...standardJob,
+      job: {
+        ...standardJob.job,
+        id: 'job-ghost',
+        skuSnapshot: 'TS-GHOST',
+        creativePlan: {
+          libraryId: 'tshirt-concepts',
+          libraryVersion: '1.0.0',
+          seed: 99,
+          modeId: 'ghost-mannequin',
+          scriptId: 'standard',
+          sceneId: 'studio-white',
+          castId: null,
+          lightingId: 'studio-high-key',
+          moodId: null,
+          shotStructure: 'single',
+          forcedMode: false,
+        },
+      },
+      concept: {
+        summary: 'Ghost Mannequin · Studio white',
+        labels: {
+          mode: 'Ghost Mannequin',
+          script: 'Standard',
+          scene: 'Studio white',
+          cast: null,
+          lighting: 'Studio high key',
+          mood: null,
+        },
+      },
+    };
+
+    mockListJobs.mockResolvedValue({
+      ok: true,
+      data: [conceptJobFlatLay, conceptJobGhost],
+    });
+
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'tshirt-concepts',
+          version: 'v1',
+          title: 'T-Shirt Concepts',
+          isPlaceholder: false,
+          source: 'company',
+          isDefault: true,
+          createdAt: '2026-11-20',
+          note: null,
+          conceptModes: [
+            { id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 100, weight: 100, available: true },
+            { id: 'ghost-mannequin', label: 'Ghost Mannequin', risk: 'low', defaultWeight: 150, weight: 150, available: true },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <ToastProvider>
+        <Library />
+      </ToastProvider>,
+    );
+
+    // 1. Card shows concept summary
+    await waitFor(() => {
+      expect(screen.getByText('TS-FLATLAY')).toBeDefined();
+      expect(screen.getByText('TS-GHOST')).toBeDefined();
+    });
+
+    expect(screen.getByText(/• Concept: Flat Lay · Bed surface · Hands only/i)).toBeDefined();
+    expect(screen.getByText(/• Concept: Ghost Mannequin · Studio white/i)).toBeDefined();
+
+    // 2. Preview modal lists the labels
+    const previewButtons = screen.getAllByRole('button', { name: /Preview/i });
+    fireEvent.click(previewButtons[0]!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Concept Choices')).toBeDefined();
+      expect(screen.getByText('Bed surface')).toBeDefined();
+    });
+    expect(screen.getByText('Hands only')).toBeDefined();
+    expect(screen.getByText('Soft daylight')).toBeDefined();
+    expect(screen.getByText('Moody')).toBeDefined();
+
+    // Close preview modal
+    fireEvent.click(screen.getByRole('button', { name: /Close Preview/i }));
+
+    // 3. Mode filter hides other modes
+    const modeSelect = screen.getByLabelText(/Mode/i);
+    expect(modeSelect).toBeDefined();
+
+    // Select "Flat Lay"
+    fireEvent.change(modeSelect, { target: { value: 'flat-lay' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('TS-FLATLAY')).toBeDefined();
+      expect(screen.queryByText('TS-GHOST')).toBeNull();
+    });
   });
 });

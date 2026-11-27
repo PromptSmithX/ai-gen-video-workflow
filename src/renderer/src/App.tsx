@@ -161,6 +161,7 @@ function AppContent(): React.JSX.Element {
 
           {!showSetup && currentScreen === 'create' && (
             <CreateVideo
+              isAdmin={appInfo?.isAdmin ?? false}
               providerStatus={providerStatus}
               onJobCreated={handleJobCreated}
             />
