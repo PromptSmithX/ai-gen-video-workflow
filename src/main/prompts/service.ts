@@ -792,6 +792,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             plan: currentPlan,
             ...describePlan(loadedLib, currentPlan),
             checks: checkReport,
+            ...(rendered.concept?.clipChars ? { clipChars: rendered.concept.clipChars } : {}),
           },
         };
       }
