@@ -10,7 +10,9 @@ import type { Logger } from '@shared/services';
  */
 export interface VideoStitcher {
   stitch(input: { firstPath: string; secondPath: string; outputPath: string }): Promise<void>;
+  stitchClips(input: { inputs: StitchClipInput[]; outputPath: string }): Promise<void>;
 }
+export interface StitchClipInput { path: string; fromSec: number; toSec: number; }
 
 export interface ProbedClip {
   width: number;
@@ -18,6 +20,40 @@ export interface ProbedClip {
   fps: number;
   durationSec: number;
   hasAudio: boolean;
+}
+export function buildClipStitchArgs(opts: { inputs: Array<StitchClipInput & { probe: ProbedClip }>; outputPath: string }): string[] {
+  const first = opts.inputs[0]!.probe;
+  const w = even(first.width);
+  const h = even(first.height);
+  const fps = String(first.fps > 0 && first.fps <= 120 ? first.fps : 24);
+  const filters: string[] = [];
+  opts.inputs.forEach((input, index) => {
+    const from = input.fromSec.toFixed(3);
+    const to = input.toSec.toFixed(3);
+    const duration = (input.toSec - input.fromSec).toFixed(3);
+    filters.push(
+      `[${index}:v]trim=start=${from}:end=${to},setpts=PTS-STARTPTS,scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
+    );
+    if (input.probe.hasAudio) {
+      const fadeOut = Math.max(0, input.toSec - input.fromSec - 0.03).toFixed(3);
+      filters.push(
+        `[${index}:a]atrim=start=${from}:end=${to},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,afade=t=in:st=0:d=0.03,afade=t=out:st=${fadeOut}:d=0.03[a${index}]`,
+      );
+    } else {
+      filters.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${duration}[a${index}]`);
+    }
+  });
+  filters.push(`${opts.inputs.map((_, index) => `[v${index}][a${index}]`).join('')}concat=n=${opts.inputs.length}:v=1:a=1[v][a]`);
+  return [
+    '-y',
+    '-loglevel',
+    'error',
+    ...opts.inputs.flatMap((input) => ['-i', input.path]),
+    '-filter_complex',
+    filters.join(';'),
+    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', opts.outputPath,
+  ];
 }
 
 const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2);
@@ -148,6 +184,49 @@ export function createFfmpegStitcher(opts: {
         throw new PodError('VIDEO_STITCH_FAILED');
       }
     },
+    async stitchClips({ inputs, outputPath }) {
+      let reason = 'error';
+      try {
+        const invalidInputCount = inputs.length < 2 || inputs.length > 4;
+        if (invalidInputCount) {
+          reason = 'bad_inputs';
+          throw new Error(reason);
+        }
+        const probed: Array<StitchClipInput & { probe: ProbedClip }> = [];
+        for (const input of inputs) {
+          const probeResult = await probe(input.path);
+          const toSec = Math.min(input.toSec, probeResult.durationSec);
+          const invalidWindow = input.fromSec < 0 || toSec - input.fromSec < 0.5;
+          if (invalidWindow) {
+            reason = 'window_out_of_range';
+            throw new Error(reason);
+          }
+          probed.push({ ...input, toSec, probe: probeResult });
+        }
+        await run(opts.ffmpegExe, buildClipStitchArgs({ inputs: probed, outputPath }), timeoutMs);
+        if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+          reason = 'empty_output';
+          throw new Error(reason);
+        }
+        const outputProbe = await probe(outputPath);
+        const expectedDuration = probed.reduce((sum, input) => sum + input.toSec - input.fromSec, 0);
+        if (Math.abs(outputProbe.durationSec - expectedDuration) > 0.25) {
+          reason = 'duration_mismatch';
+          throw new Error(reason);
+        }
+      } catch (err) {
+        try {
+          fs.rmSync(outputPath, { force: true });
+        } catch {
+          // Ignore cleanup failures.
+        }
+        const error = err as { killed?: boolean; code?: unknown };
+        if (error.killed) reason = 'timeout';
+        else if (typeof error.code === 'number') reason = `exit_${error.code}`;
+        opts.logger.error('video_stitch_failed', { reason });
+        throw new PodError('VIDEO_STITCH_FAILED');
+      }
+    },
   };
 }
 
@@ -156,5 +235,6 @@ export function createUnavailableStitcher(): VideoStitcher {
     async stitch() {
       throw new PodError('VIDEO_STITCH_FAILED');
     },
+    async stitchClips() { throw new PodError('VIDEO_STITCH_FAILED'); },
   };
 }

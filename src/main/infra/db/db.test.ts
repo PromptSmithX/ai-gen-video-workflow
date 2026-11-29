@@ -35,7 +35,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows).toHaveLength(4);
+      expect(rows).toHaveLength(5);
       expect(rows[0]?.version).toBe(1);
       expect(rows[0]?.name).toBe('initial_schema');
       expect(rows[1]?.version).toBe(2);
@@ -54,7 +54,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows2).toHaveLength(4);
+      expect(rows2).toHaveLength(5);
       expect(rows2[0]?.version).toBe(1);
       expect(rows2[1]?.version).toBe(2);
       expect(rows2[2]?.version).toBe(3);
@@ -211,7 +211,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(migRows).toHaveLength(4);
+      expect(migRows).toHaveLength(5);
       expect(migRows[1]?.version).toBe(2);
       expect(migRows[1]?.name).toBe('assets_interior_artwork_role');
 
@@ -611,6 +611,32 @@ describe('Database and Repositories', () => {
       const t = db.jobs.transition(job.id, 'SUBMITTING', { segmentAPath: null });
       expect(t.segment).toBe(1);
       expect(t.segmentAPath).toBeNull();
+    });
+
+    it('migration v5 adds segment_clips_json; segmentClips round-trips through transition and survives reopening the database', () => {
+      const dbPath = path.join(tmpDir, 'segment-clips.db');
+      let fileDb = openDatabase(dbPath);
+      const schemaDb = new DatabaseSync(dbPath);
+      const columns = schemaDb.prepare('PRAGMA table_info(jobs)').all() as Array<{ name: string }>;
+      schemaDb.close();
+      expect(columns.map((column) => column.name)).toContain('segment_clips_json');
+      const product = fileDb.products.upsertBySku({ sku: 'SKU', category: 't-shirt', productName: 'Tee' });
+      const source = fileDb.assets.insert({ productId: product.id, jobId: null, role: 'source_image', path: 'SKU/source.png', mime: 'image/png', bytes: 1, width: 1, height: 1, durationMs: null, sha256: 's' });
+      const job = fileDb.jobs.insert({ ...makeJobInput(), productId: product.id, sourceAssetId: source.id, skuSnapshot: 'SKU' });
+      const segmentClips = [
+        { path: 'SKU/segments/j-1.mp4', providerJobId: 'p1', providerAssetId: 'a1', sha256: 'x'.repeat(64) },
+        { path: 'SKU/segments/j-2.mp4', providerJobId: null, providerAssetId: null, sha256: 'y'.repeat(64) },
+      ];
+      fileDb.jobs.transition(job.id, 'SUBMITTING', { segmentClips, submitIntentAt: new Date().toISOString() });
+      fileDb.close();
+      fileDb = openDatabase(dbPath);
+      expect(fileDb.jobs.getById(job.id)?.segmentClips).toEqual(segmentClips);
+      fileDb.jobs.update(job.id, { segmentClips: [] });
+      const raw = new DatabaseSync(dbPath);
+      expect((raw.prepare('SELECT segment_clips_json FROM jobs WHERE id = ?').get(job.id) as { segment_clips_json: string | null }).segment_clips_json).toBeNull();
+      raw.close();
+      expect(fileDb.jobs.getById(job.id)?.segmentClips).toEqual([]);
+      fileDb.close();
     });
 
     it('stores and retrieves creativePlan, and listRecentCreativePlans filters by template and orders newest first', () => {

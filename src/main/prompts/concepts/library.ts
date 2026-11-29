@@ -174,9 +174,39 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
 
     const parseResult = ConceptLibraryManifestSchema.safeParse(parsedJson);
     if (!parseResult.success) {
+      const montageIssue = parseResult.error.issues.some((issue) => issue.path[0] === 'montage' || issue.path.includes('montageWindow'));
+      if (montageIssue) {
+        return { warning: 'Concept library montage settings are invalid' };
+      }
       return { warning: FIXED_WARNING };
     }
     const manifest = parseResult.data;
+
+    if (manifest.montage) {
+      const modeIds = new Set(manifest.modes.map((mode) => mode.id));
+      if (new Set(manifest.montage.recipes.map((recipe) => recipe.id)).size !== manifest.montage.recipes.length) {
+        return { warning: 'Concept library montage settings are invalid' };
+      }
+      const validWindow = (window: { from: number; to: number }): boolean =>
+        window.from >= 0 && window.to <= manifest.montage!.sourceSeconds && window.to - window.from >= 1;
+      if (!validWindow(manifest.montage.defaultWindow)) {
+        return { warning: 'Concept library montage settings are invalid' };
+      }
+      for (const recipe of manifest.montage.recipes) {
+        for (const slot of recipe.clips) {
+          if (slot.modes.some((modeId) => !modeIds.has(modeId))) {
+            return { warning: 'Concept library montage settings are invalid' };
+          }
+        }
+      }
+      for (const mode of manifest.modes) {
+        for (const script of mode.scripts) {
+          if (script.montageWindow && (!validWindow(script.montageWindow) || script.shotStructure !== 'single')) {
+            return { warning: 'Concept library montage settings are invalid' };
+          }
+        }
+      }
+    }
 
     // manifest.id === CONCEPT_TEMPLATE_ID
     if (manifest.id !== CONCEPT_TEMPLATE_ID) {

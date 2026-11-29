@@ -45,6 +45,7 @@ export type NewJob = Omit<
   | 'state'
   | 'segment'
   | 'segmentAPath'
+    | 'segmentClips'
 > & { state?: JobState };
 
 export type JobPatch = Partial<
@@ -62,6 +63,7 @@ export type JobPatch = Partial<
     | 'reviewStatus'
     | 'segment'
     | 'segmentAPath'
+    | 'segmentClips'
   >
 >;
 
@@ -211,6 +213,7 @@ export interface PromptService {
   render(args: RenderArgs): RenderedPrompt;
   /** Validates an employee-edited prompt override. */
   validatePrompt(text: string, maxChars: number): { quality: QualityReport; errors: string[] };
+  validateClipPrompts(text: string, clips: number, maxChars: number): RenderedPrompt;
   /** Admin: saves a NEW version (never overwrites). Refused for the concept template (edited as library files). */
   saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary;
   setDefault(id: string, version: string): void;

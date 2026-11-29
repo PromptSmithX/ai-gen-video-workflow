@@ -106,7 +106,7 @@ describe('concepts service integration', () => {
     const service = createPromptService({ builtinDir, adminDir, conceptLibraryDir: PLACEHOLDER_DIR });
     service.setConceptMultiShotShare(23);
     const summary = service.listTemplates().find((t) => t.id === 'tshirt-concepts')!;
-    expect(summary.conceptShotMix).toEqual({ defaultShare: 70, share: 23 });
+    expect(summary.conceptShotMix).toEqual({ defaultShare: 70, share: 23, montage: false });
     expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 23%');
     service.setConceptMultiShotShare(null);
     expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 70%');

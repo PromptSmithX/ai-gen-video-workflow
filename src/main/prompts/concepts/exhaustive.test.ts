@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ConceptOption, CreativePlan, ShotStructure } from '@shared/concepts';
 import { createPromptService } from '../service';
 import { loadConceptLibrary, type LoadedConceptLibrary } from './library';
+import { planConcept } from './planner';
+import { makeMontageFixtureLibrary } from '../../../../test/helpers/montage-fixture';
+import { splitMontagePrompt } from '@shared/prompt';
 
 const PLACEHOLDER_DIR = path.resolve(__dirname, '../../../../prompts/concepts/tshirt');
 const COMPANY_DIR = path.resolve(__dirname, '../../../../prompts/company/concepts/tshirt');
@@ -173,6 +176,55 @@ describe('concepts exhaustive test', () => {
       });
 
       expect(secondRender.text).toBe(res.text);
+    }
+  });
+
+  it('montage fixture: every recipe and distinct mode assignment renders, each clip within 32,000 chars, all checks pass, deterministic', () => {
+    const fixture = makeMontageFixtureLibrary();
+    try {
+      const loaded = loadConceptLibrary(fixture.dir);
+      if (!('library' in loaded)) throw new Error(loaded.warning);
+      const lib = loaded.library;
+      const service = createPromptService({ builtinDir, adminDir, conceptLibraryDir: fixture.dir });
+      service.setConceptMultiShotShare(100);
+      let renderedCount = 0;
+      for (const recipe of lib.manifest.montage!.recipes) {
+        const assignments: string[][] = [];
+        const visit = (index: number, selected: string[]) => {
+          if (index === recipe.clips.length) {
+            assignments.push([...selected]);
+            return;
+          }
+          for (const modeId of recipe.clips[index]!.modes) if (!selected.includes(modeId)) visit(index + 1, [...selected, modeId]);
+        };
+        visit(0, []);
+        for (const assignment of assignments) {
+          const clips: CreativePlan[] = [];
+          const clipsCastIds: string[] = [];
+          assignment.forEach((modeId, index) => {
+            const result = planConcept(lib, { seed: 7 + index, history: [], isModeAvailable: () => true, fixedModeId: modeId, preferredCastIds: clipsCastIds });
+            if ('error' in result) throw new Error(result.error);
+            clips.push(result);
+            if (result.castId) clipsCastIds.unshift(result.castId);
+          });
+          const plan: CreativePlan = {
+            ...clips[0]!,
+            shotStructure: clips.length === 2 ? 'two-shot' : clips.length === 3 ? 'three-shot' : 'four-shot',
+            forcedMode: false,
+            montage: { recipeId: recipe.id, clips: clips.map((clip) => ({ modeId: clip.modeId, scriptId: clip.scriptId, sceneId: clip.sceneId, castId: clip.castId, lightingId: clip.lightingId, moodId: clip.moodId, window: lib.manifest.modes.find((mode) => mode.id === clip.modeId)!.scripts.find((script) => script.id === clip.scriptId)!.montageWindow ?? lib.manifest.montage!.defaultWindow })) },
+          };
+          const args = { templateId: 'tshirt-concepts', variables: { sku: 'EXH-MONTAGE-001', product_category: 'apparel', product_name: 'Classic Vintage Cotton Tee', review_style: 'casual customer' }, categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true } as const;
+          const result = service.render({ ...args, concept: { plan } });
+          expect(result.errors).toEqual([]);
+          expect(splitMontagePrompt(result.text, clips.length)!.every((part) => part.length <= 32000)).toBe(true);
+          expect(result.concept?.checks.passed).toBe(true);
+          expect(service.render({ ...args, concept: { plan } }).text).toBe(result.text);
+          renderedCount += 1;
+        }
+      }
+      expect(renderedCount).toBeGreaterThan(10);
+    } finally {
+      fixture.cleanup();
     }
   });
 

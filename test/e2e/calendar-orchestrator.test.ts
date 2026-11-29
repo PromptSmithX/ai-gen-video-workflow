@@ -502,6 +502,7 @@ describe('Calendar Job Orchestrator E2E', () => {
         stitchCalls.push({ first: fs.readFileSync(firstPath), second: fs.readFileSync(secondPath) });
         fs.writeFileSync(outputPath, createMinimalValidMp4());
       },
+      stitchClips: async () => { throw new PodError('VIDEO_STITCH_FAILED'); },
     };
     let compositorCalls = 0;
     const stack = createTestStack({
@@ -569,6 +570,7 @@ describe('Calendar Job Orchestrator E2E', () => {
         if (fail) throw new PodError('VIDEO_STITCH_FAILED');
         fs.writeFileSync(outputPath, createMinimalValidMp4());
       },
+      stitchClips: async () => { throw new PodError('VIDEO_STITCH_FAILED'); },
     };
     const stack = createTestStack({ stitcher });
     const cover = await stack.stageImage('cover.png', 100, 100, 1101);

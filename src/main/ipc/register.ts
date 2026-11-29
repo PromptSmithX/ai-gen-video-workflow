@@ -176,7 +176,9 @@ export function registerAllIpcHandlers(container: AppContainer): void {
     logger,
     isDev,
     handler: (input) => {
-      const validated = container.prompts.validatePrompt(input.text, container.config.promptMaxChars);
+      const validated = input.clips
+        ? container.prompts.validateClipPrompts(input.text, input.clips, container.config.promptMaxChars)
+        : container.prompts.validatePrompt(input.text, container.config.promptMaxChars);
       return {
         text: input.text,
         chars: input.text.length,

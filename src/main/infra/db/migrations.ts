@@ -154,6 +154,11 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 5,
+    name: 'jobs_segment_clips',
+    up(db: DatabaseSync): void { db.exec('ALTER TABLE jobs ADD COLUMN segment_clips_json TEXT;'); },
+  },
 ];
 
 /**

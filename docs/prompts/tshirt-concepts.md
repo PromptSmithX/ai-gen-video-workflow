@@ -137,3 +137,13 @@ location. Multi-shot composition uses the multi-shot output block; an extra loca
 followed by LOCATION B, omitting null lighting. Preset scripts may use ordered `presetPatches` (`replaceLine` or
 `replaceToEnd`); patches are applied to the current preset body and a changed body disables that script. Admins may
 override the library share with the Multi-shot share (%) setting; Reset restores the library default.
+
+### Montage videos
+
+Montage-enabled libraries define `montage.sourceSeconds`, a one-second-or-longer `defaultWindow`, and weighted
+recipes whose slots list compatible mode ids. The planner decides the montage share first, then picks one distinct mode
+per slot and a single-take script for each clip; a script's `montageWindow` overrides the library default. Each prompt
+is rendered independently and joined with `===== CLIP n/N =====` markers. Jobs submit one Muse request per segment,
+using request-id suffixes `.b`, `.c`, and `.d`, save completed segments under `sku/segments`, and stitch the configured
+windows with hard cuts. A retry keeps the current segment, while restart recovery resumes from the stored segment and
+regenerate clears saved segments before submitting the same plan again.

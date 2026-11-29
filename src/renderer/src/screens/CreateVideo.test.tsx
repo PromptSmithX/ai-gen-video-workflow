@@ -7,6 +7,42 @@ import type { PodApi, ProviderStatus, JobView, CreateJobInput } from '@shared/ip
 import { JOB_STATE_LABELS } from '@shared/job-state';
 
 describe('CreateVideo Screen', () => {
+  it('montage concept card shows 3 clips, each clip mode in order and per-clip character counts', async () => {
+    mockPromptPreview.mockImplementation(async (input) => ({
+      ok: true,
+      data: {
+        text: 'Rendered montage', chars: 666, maxChars: 32000, templateId: input.templateId,
+        templateVersion: 'v1', isPlaceholder: false,
+        concept: {
+          summary: 'Montage concept',
+          labels: {
+            mode: 'Mode one', script: 'Script', scene: 'Scene', cast: 'Cast', lighting: 'Lighting', mood: 'Mood', shots: '3 clips',
+            clips: [
+              { mode: 'Mode one', script: 'Script', scene: 'A', cast: 'Cast' },
+              { mode: 'Mode two', script: 'Script', scene: 'B', cast: 'Cast' },
+              { mode: 'Mode three', script: 'Script', scene: 'C', cast: 'Cast' },
+            ],
+          },
+          plan: { libraryId: 'tshirt-concepts', libraryVersion: 'v1', seed: 1, modeId: 'flat-lay', scriptId: 'multi', sceneId: 'bedroom', castId: 'hands-only', lightingId: 'soft-daylight', moodId: 'moody', shotStructure: 'three-shot', forcedMode: false, montage: { recipeId: 'three-clip', clips: [{ modeId: 'flat-lay', scriptId: 'multi', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } }, { modeId: 'top-down', scriptId: 'multi', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } }, { modeId: 'close-up', scriptId: 'multi', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } }] } },
+          checks: { passed: true, checks: [] }, clipChars: [111, 222, 333],
+        },
+        quality: { passed: true, checks: [] }, errors: [],
+      },
+    }));
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [{ id: 'tshirt-concepts', version: 'v1', title: 'Concepts', isPlaceholder: false, source: 'company', isDefault: true, createdAt: null, note: null, conceptModes: [] }] });
+    render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+    fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+    fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-MONTAGE' } });
+    fireEvent.change(screen.getByLabelText(/Prompt Template/i), { target: { value: 'tshirt-concepts@@v1' } });
+    await waitFor(() => expect(screen.getByText('3 clips')).toBeDefined());
+    const modes = ['Mode one', 'Mode two', 'Mode three'].map((mode) => screen.getAllByText(new RegExp(mode))[0]!);
+    expect(modes[0]!.compareDocumentPosition(modes[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(modes[1]!.compareDocumentPosition(modes[2]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const counter = screen.getByText(/111/);
+    expect(counter.textContent).toContain('222');
+    expect(counter.textContent).toContain('333');
+  });
   let mockApi: PodApi;
   const mockJobCreate = vi.fn<PodApi['jobs']['create']>();
   const mockPromptPreview = vi.fn<PodApi['prompts']['preview']>();
@@ -39,6 +75,7 @@ describe('CreateVideo Screen', () => {
           reviewStatus: 'pending',
           segment: 0,
           segmentAPath: null,
+          segmentClips: [],
           submitIntentAt: null,
           acceptedAt: null,
           completedAt: null,
