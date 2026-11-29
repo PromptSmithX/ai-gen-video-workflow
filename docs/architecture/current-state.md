@@ -92,12 +92,7 @@ single-take clips, one Muse generation each, stitched with hard cuts.
     (the same LGPL gate as the calendar stitcher).
 - **Recovery.** Retry resends only the failed clip, Retry Download stitches again, and a restart resumes at the stored
   clip.
-- **Company library v3.**
-  - Recipes:
-    - `review-story` (weight 3): held-review or unboxing, then detail-tour or flat-lay, then try-on, mirror-ootd,
-      hanger or lifestyle;
-    - `flat-to-worn` (weight 1): flat-lay or hanger, then detail-tour, then try-on or mirror-ootd.
-  - 10 s output = 3 × 3.333 s windows: the default is the last 3.333 s, with per-script windows such as held-review
-    0–3.333 s.
-  - Share 70 %.
-  - The one-generation multi-shot scripts were removed.
+- **Company library.** Its montage recipes, windows and share live in `prompts/company/` (gitignored, shipped from the
+  build machine). It defines 3-clip recipes over the 8 modes and 3.333 s windows, so one video stays 10 s. Its
+  one-generation multi-shot scripts were removed. `npm test` on the build machine renders every recipe and mode
+  assignment of that library.

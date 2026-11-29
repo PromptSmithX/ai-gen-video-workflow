@@ -267,21 +267,26 @@ describe('concepts exhaustive test', () => {
       expect(res.quality.passed).toBe(true);
       expect(res.chars).toBeLessThanOrEqual(32000);
 
-      // Held-review keeps the company Master: verbatim for single takes; for multi-shot scripts verbatim up to the
-      // first presetPatches line, then the patched camera lines and the multi-shot §15.
+      // Held-review keeps the company Master: verbatim when the script has no presetPatches, otherwise verbatim up
+      // to the first patched line, with every patch applied after it. Every expected string is read from the
+      // company Master and library.json at runtime, so no proprietary text is hard-coded in this repo.
       if (mode.id === 'held-review') {
         const master = service.getTemplate('tshirt-review').body.trim();
-        expect(res.text).toContain('TWO INDEPENDENT GARMENTS');
-        if (plan.shotStructure === 'single') {
+        const patches = mode.scripts.find((s) => s.id === plan.scriptId)?.presetPatches ?? [];
+        if (patches.length === 0) {
           expect(res.text.startsWith(master)).toBe(true);
         } else {
-          const firstPatched = master.indexOf('\n- Sudden framing changes.\n');
+          const firstLine = patches.find((p) => p.op === 'replaceLine')?.find;
+          expect(firstLine, 'a patched script needs at least one replaceLine').toBeDefined();
+          const firstPatched = master.indexOf(`\n${firstLine}\n`);
           expect(firstPatched).toBeGreaterThan(0);
           expect(res.text.startsWith(master.slice(0, firstPatched))).toBe(true);
-          expect(res.text).toContain('MULTI-SHOT HANDS-ON REVIEW SEQUENCE');
-          expect(res.text).toContain('- Cuts other than the planned hard cuts between shots.');
-          expect(res.text).not.toContain('\n- Scene cuts.\n');
-          expect(res.text).not.toContain('Create one continuous, uninterrupted');
+          for (const patch of patches) {
+            if (patch.op === 'replaceLine') {
+              expect(res.text).toContain(patch.replace);
+              expect(res.text).not.toContain(`\n${patch.find}\n`);
+            }
+          }
         }
       } else {
         // No composed mode contains composedForbiddenPhrases
