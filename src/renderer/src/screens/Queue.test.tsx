@@ -322,9 +322,9 @@ describe('Queue Screen', () => {
           modeId: 'flat-lay', scriptId: 'product-review', sceneId: null, castId: null,
           lightingId: null, moodId: null, shotStructure: 'three-shot' as const, forcedMode: false,
           montage: { recipeId: 'three-clip', clips: [
-            { modeId: 'flat-lay', scriptId: 'product-review', window: { from: 0, to: 3 } },
-            { modeId: 'top-down', scriptId: 'product-review', window: { from: 0, to: 3 } },
-            { modeId: 'close-up', scriptId: 'product-review', window: { from: 0, to: 3 } },
+            { modeId: 'flat-lay', scriptId: 'product-review', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } },
+            { modeId: 'top-down', scriptId: 'product-review', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } },
+            { modeId: 'close-up', scriptId: 'product-review', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } },
           ] },
         },
       },

@@ -23,7 +23,7 @@ describe('CreateVideo Screen', () => {
               { mode: 'Mode three', script: 'Script', scene: 'C', cast: 'Cast' },
             ],
           },
-          plan: { libraryId: 'tshirt-concepts', libraryVersion: 'v1', seed: 1, modeId: 'flat-lay', scriptId: 'multi', sceneId: 'bedroom', castId: 'hands-only', lightingId: 'soft-daylight', moodId: 'moody', shotStructure: 'three-shot', forcedMode: false, montage: { recipeId: 'three-clip', clips: [{ modeId: 'flat-lay', scriptId: 'multi', window: { from: 0, to: 3 } }, { modeId: 'top-down', scriptId: 'multi', window: { from: 0, to: 3 } }, { modeId: 'close-up', scriptId: 'multi', window: { from: 0, to: 3 } }] } },
+          plan: { libraryId: 'tshirt-concepts', libraryVersion: 'v1', seed: 1, modeId: 'flat-lay', scriptId: 'multi', sceneId: 'bedroom', castId: 'hands-only', lightingId: 'soft-daylight', moodId: 'moody', shotStructure: 'three-shot', forcedMode: false, montage: { recipeId: 'three-clip', clips: [{ modeId: 'flat-lay', scriptId: 'multi', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } }, { modeId: 'top-down', scriptId: 'multi', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } }, { modeId: 'close-up', scriptId: 'multi', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } }] } },
           checks: { passed: true, checks: [] }, clipChars: [111, 222, 333],
         },
         quality: { passed: true, checks: [] }, errors: [],

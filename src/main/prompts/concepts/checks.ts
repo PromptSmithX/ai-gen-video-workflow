@@ -74,13 +74,39 @@ export function validatePlanStructure(
         const mode = manifest.modes.find((item) => item.id === clip.modeId);
         const script = mode?.scripts.find((item) => item.id === clip.scriptId);
         const expectedWindow = script && manifest.montage ? script.montageWindow ?? manifest.montage.defaultWindow : null;
-        if (!slot || !slot.modes.includes(clip.modeId) || modes.has(clip.modeId) || !mode || !script || script.shotStructure !== 'single' || !isScriptAvailable(clip.modeId, clip.scriptId) || !expectedWindow || clip.window.from !== expectedWindow.from || clip.window.to !== expectedWindow.to) {
+        const invalidClip =
+          !slot ||
+          !slot.modes.includes(clip.modeId) ||
+          modes.has(clip.modeId) ||
+          !mode ||
+          !script ||
+          script.shotStructure !== 'single' ||
+          !isScriptAvailable(clip.modeId, clip.scriptId) ||
+          !expectedWindow ||
+          clip.window.from !== expectedWindow.from ||
+          clip.window.to !== expectedWindow.to;
+        if (invalidClip) {
           montageValid = false;
         }
         modes.add(clip.modeId);
       }
       const first = plan.montage.clips[0];
-      montageValid = montageValid && Boolean(first && plan.modeId === first.modeId && plan.scriptId === first.scriptId && plan.sceneId === first.sceneId && plan.castId === first.castId && plan.lightingId === first.lightingId && plan.moodId === first.moodId && plan.shotStructure === ({ 2: 'two-shot', 3: 'three-shot', 4: 'four-shot' } as Record<number, string>)[count]);
+      const expectedShotStructure = ({
+        2: 'two-shot',
+        3: 'three-shot',
+        4: 'four-shot',
+      } as Record<number, string>)[count];
+      const matchesBasePlan = Boolean(
+        first &&
+          plan.modeId === first.modeId &&
+          plan.scriptId === first.scriptId &&
+          plan.sceneId === first.sceneId &&
+          plan.castId === first.castId &&
+          plan.lightingId === first.lightingId &&
+          plan.moodId === first.moodId &&
+          plan.shotStructure === expectedShotStructure,
+      );
+      montageValid = montageValid && matchesBasePlan;
     }
     const merged = plan.montage.clips.map((_, index) => validatePlanStructure(lib, montageClipPlan(plan, index), isModeAvailable, isScriptAvailable));
     const ids: ConceptCheckId[] = ['library_matches', 'mode_available', 'script_in_mode', 'options_allowed', 'options_compatible', 'shot_structure_allowed'];
@@ -203,10 +229,12 @@ export function checkConceptPlan(
 
   if (plan.montage) {
     const parts = opts.text.split(/===== CLIP \d+\/\d+ =====/).slice(1).map((part) => part.trim());
-    const clipReports = plan.montage.clips.map((_, index) => checkConceptPlan(lib, montageClipPlan(plan, index), {
-      ...opts,
-      text: parts[index] ?? '',
-    }));
+    const clipReports = plan.montage.clips.map((_, index) =>
+      checkConceptPlan(lib, montageClipPlan(plan, index), {
+        ...opts,
+        text: parts[index] ?? '',
+      }),
+    );
     const ids: ConceptCheckId[] = ['no_forbidden_phrases', 'within_length', 'quality_passed'];
     const checks = [
       ...structureChecks,

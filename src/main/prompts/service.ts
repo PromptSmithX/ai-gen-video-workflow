@@ -407,23 +407,64 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
   const renderConceptPlan = (args: RenderArgs, plan: CreativePlan): RenderedPrompt => {
     if (!isMontagePlan(plan)) {
       const body = composeConceptBody(loadedLib!, plan, getPresetBody(plan.modeId));
-      const rendered = renderPrompt({ templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, templateBody: body, isPlaceholder: loadedLib!.manifest.placeholder, variables: args.variables, categorySnippet: loadCategorySnippet(args.categoryGroup), maxChars: args.maxChars, supportsDuration: args.supportsDuration, supportsAspectRatio: args.supportsAspectRatio });
+      const rendered = renderPrompt({
+        templateId: CONCEPT_TEMPLATE_ID,
+        templateVersion: loadedLib!.manifest.version,
+        templateBody: body,
+        isPlaceholder: loadedLib!.manifest.placeholder,
+        variables: args.variables,
+        categorySnippet: loadCategorySnippet(args.categoryGroup),
+        maxChars: args.maxChars,
+        supportsDuration: args.supportsDuration,
+        supportsAspectRatio: args.supportsAspectRatio,
+      });
       const checks = checkConceptPlan(loadedLib!, plan, { text: rendered.text, maxChars: args.maxChars, quality: rendered.quality, isModeAvailable, isScriptAvailable });
       return { ...rendered, concept: { plan, ...describePlan(loadedLib!, plan), checks } };
     }
     const clips = plan.montage!.clips.map((_, index) => {
       const clipPlan = montageClipPlan(plan, index);
       const body = composeConceptBody(loadedLib!, clipPlan, getPresetBody(clipPlan.modeId));
-      return renderPrompt({ templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, templateBody: body, isPlaceholder: loadedLib!.manifest.placeholder, variables: args.variables, categorySnippet: loadCategorySnippet(args.categoryGroup), maxChars: args.maxChars, supportsDuration: args.supportsDuration, supportsAspectRatio: args.supportsAspectRatio });
+      return renderPrompt({
+        templateId: CONCEPT_TEMPLATE_ID,
+        templateVersion: loadedLib!.manifest.version,
+        templateBody: body,
+        isPlaceholder: loadedLib!.manifest.placeholder,
+        variables: args.variables,
+        categorySnippet: loadCategorySnippet(args.categoryGroup),
+        maxChars: args.maxChars,
+        supportsDuration: args.supportsDuration,
+        supportsAspectRatio: args.supportsAspectRatio,
+      });
     });
     const text = joinMontagePrompt(clips.map((clip) => clip.text));
-    const checks = checkConceptPlan(loadedLib!, plan, { text, maxChars: args.maxChars, quality: { passed: clips.every((clip) => clip.quality.passed), checks: clips[0]?.quality.checks.map((check) => ({ ...check, passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false) })) ?? [] }, isModeAvailable, isScriptAvailable });
+    const qualityChecks = clips[0]?.quality.checks.map((check) => ({
+      ...check,
+      passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false),
+    })) ?? [];
+    const quality = { passed: clips.every((clip) => clip.quality.passed), checks: qualityChecks };
+    const checks = checkConceptPlan(loadedLib!, plan, {
+      text,
+      maxChars: args.maxChars,
+      quality,
+      isModeAvailable,
+      isScriptAvailable,
+    });
     const errors = clips.flatMap((clip, index) => clip.errors.map((error) => `${error} (clip ${index + 1}/${clips.length})`));
     if (!checks.passed) {
       const failedIds = checks.checks.filter((check) => !check.passed).map((check) => check.id).join(', ');
       errors.push(`CONCEPT_CHECK_FAILED: ${failedIds}`);
     }
-    return { text, chars: Math.max(...clips.map((clip) => clip.chars)), maxChars: args.maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, isPlaceholder: loadedLib!.manifest.placeholder, quality: { passed: clips.every((clip) => clip.quality.passed), checks: clips[0]?.quality.checks.map((check) => ({ ...check, passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false) })) ?? [] }, errors, concept: { plan, ...describePlan(loadedLib!, plan), checks, clipChars: clips.map((clip) => clip.chars) } };
+    return {
+      text,
+      chars: Math.max(...clips.map((clip) => clip.chars)),
+      maxChars: args.maxChars,
+      templateId: CONCEPT_TEMPLATE_ID,
+      templateVersion: loadedLib!.manifest.version,
+      isPlaceholder: loadedLib!.manifest.placeholder,
+      quality,
+      errors,
+      concept: { plan, ...describePlan(loadedLib!, plan), checks, clipChars: clips.map((clip) => clip.chars) },
+    };
   };
 
   return {
@@ -477,7 +518,11 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
           conceptModes,
-          conceptShotMix: { defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0, share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0, montage: Boolean(loadedLib.manifest.montage) },
+          conceptShotMix: {
+            defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0,
+            share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0,
+            montage: Boolean(loadedLib.manifest.montage),
+          },
         });
       }
 
@@ -823,11 +868,34 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
     validateClipPrompts(text: string, clips: number, maxChars: number): RenderedPrompt {
       const parts = splitMontagePrompt(text, clips);
-      if (!parts) return { text, chars: 0, maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib?.manifest.version ?? 'unknown', isPlaceholder: loadedLib?.manifest.placeholder ?? true, quality: { passed: false, checks: [] }, errors: ['Montage prompt must contain every clip marker in order'] };
+      if (!parts) {
+        return {
+          text,
+          chars: 0,
+          maxChars,
+          templateId: CONCEPT_TEMPLATE_ID,
+          templateVersion: loadedLib?.manifest.version ?? 'unknown',
+          isPlaceholder: loadedLib?.manifest.placeholder ?? true,
+          quality: { passed: false, checks: [] },
+          errors: ['Montage prompt must contain every clip marker in order'],
+        };
+      }
       const rs = parts.map((p) => validatePrompt(p, maxChars));
-      const checks = rs[0]?.quality.checks.map((c) => ({...c, passed: rs.every((r) => r.quality.checks.find((x) => x.rule === c.rule)?.passed)})) ?? [];
-      const errors = rs.flatMap((r,i)=>r.errors.map((e)=>`${e} (clip ${i+1}/${clips})`));
-      return { text, chars: Math.max(...parts.map((p)=>p.length)), maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib?.manifest.version ?? 'unknown', isPlaceholder: loadedLib?.manifest.placeholder ?? true, quality: { passed: rs.every((r)=>r.quality.passed), checks }, errors };
+      const checks = rs[0]?.quality.checks.map((check) => ({
+        ...check,
+        passed: rs.every((result) => result.quality.checks.find((item) => item.rule === check.rule)?.passed),
+      })) ?? [];
+      const errors = rs.flatMap((result, index) => result.errors.map((error) => `${error} (clip ${index + 1}/${clips})`));
+      return {
+        text,
+        chars: Math.max(...parts.map((part) => part.length)),
+        maxChars,
+        templateId: CONCEPT_TEMPLATE_ID,
+        templateVersion: loadedLib?.manifest.version ?? 'unknown',
+        isPlaceholder: loadedLib?.manifest.placeholder ?? true,
+        quality: { passed: rs.every((result) => result.quality.passed), checks },
+        errors,
+      };
     },
 
     saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary {
