@@ -80,6 +80,16 @@ describe('concepts service integration', () => {
     expect(tmpl.body).toContain('Edit the library files, not this text.');
   });
 
+  it('applies the effective multi-shot share to template summary and overview', () => {
+    const service = createPromptService({ builtinDir, adminDir, conceptLibraryDir: PLACEHOLDER_DIR });
+    service.setConceptMultiShotShare(23);
+    const summary = service.listTemplates().find((t) => t.id === 'tshirt-concepts')!;
+    expect(summary.conceptShotMix).toEqual({ defaultShare: 70, share: 23 });
+    expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 23%');
+    service.setConceptMultiShotShare(null);
+    expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 70%');
+  });
+
   it('saveTemplateVersion is refused for the concept id', () => {
     const service = createPromptService({
       builtinDir,

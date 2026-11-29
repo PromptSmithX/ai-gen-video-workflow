@@ -75,8 +75,8 @@ function persistDefaultSelection(adminDir: string, id: string, version: string):
   fs.writeFileSync(defaultPath, JSON.stringify(defaults, null, 2), 'utf8');
 }
 
-function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weights: ConceptWeights | null): string {
-  const lines: string[] = [manifest.title, manifest.version, `Multi-shot share: ${manifest.shotMix?.multiShotShare ?? 0}%`];
+function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weights: ConceptWeights | null, share?: number | null): string {
+  const lines: string[] = [manifest.title, manifest.version, `Multi-shot share: ${share ?? manifest.shotMix?.multiShotShare ?? 0}%`];
 
   for (const mode of manifest.modes) {
     const effectiveWeight = weights?.[mode.id] ?? mode.weight;
@@ -319,18 +319,26 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
   function isScriptAvailable(modeId: string, scriptId: string): boolean {
     if (!loadedLib) return false;
-    const key = `${modeId}/${scriptId}`;
     const mode = loadedLib.manifest.modes.find((m) => m.id === modeId);
     const script = mode?.scripts.find((s) => s.id === scriptId);
     if (!mode || !script) return false;
     if (!mode.preset || !script.presetPatches) return true;
-    if (patchAvailability.has(key)) return patchAvailability.get(key)!;
     const body = getPresetBody(modeId);
+    const key = `${modeId}/${scriptId}/${body ?? ''}`;
+    if (patchAvailability.has(key)) return patchAvailability.get(key)!;
     const result = body ? applyPresetPatches(body, script.presetPatches, (file) => loadedLib!.patchFiles?.[file] ?? '') : { error: 'missing preset' };
     const ok = 'text' in result;
     patchAvailability.set(key, ok);
     if (!ok && conceptLibraryWarning === null) conceptLibraryWarning = 'A multi-shot script was disabled because its preset text changed';
     return ok;
+  }
+
+  function evaluatePatchAvailability(): void {
+    if (!loadedLib) return;
+    for (const mode of loadedLib.manifest.modes) {
+      if (!mode.preset) continue;
+      for (const script of mode.scripts) isScriptAvailable(mode.id, script.id);
+    }
   }
 
   const planInputs = (extra: Record<string, unknown> = {}) => ({
@@ -381,6 +389,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     }
     return undefined;
   }
+
+  evaluatePatchAvailability();
 
   return {
     get companyFileWarning() {
@@ -460,7 +470,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           isDefault: true,
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
-          body: generateOverviewBody(loadedLib.manifest, conceptWeights),
+          body: generateOverviewBody(loadedLib.manifest, conceptWeights, conceptMultiShotShare),
         };
       }
 
@@ -842,6 +852,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       };
 
       templates.push(newTemplate);
+      evaluatePatchAvailability();
 
       return {
         id: newTemplate.id,
@@ -877,6 +888,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         }
       }
 
+      evaluatePatchAvailability();
       persistDefaultSelection(adminDir, id, version);
     },
 

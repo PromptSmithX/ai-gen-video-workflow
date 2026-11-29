@@ -365,8 +365,11 @@ function AdminContent({
   };
 
   const handleSaveConceptShare = async () => {
-    const res = await getApi().admin.updateSettings({ conceptMultiShotShare: conceptMultiShotShare === '' ? null : conceptMultiShotShare });
-    if (res.ok) { const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); }
+    try {
+      const res = await getApi().admin.updateSettings({ conceptMultiShotShare: conceptMultiShotShare === '' ? null : conceptMultiShotShare });
+      if (res.ok) { showToast(en.admin.conceptModes.savedSuccess, 'success'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); }
+      else setErrorMsg(res.error.message);
+    } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); }
   };
 
   // Categories & Storage save
@@ -805,7 +808,7 @@ function AdminContent({
               <label htmlFor="concept-multishot-share">{en.admin.conceptModes.multiShotShare}</label>
               <input id="concept-multishot-share" type="number" min={0} max={100} placeholder={String(conceptTemplate?.conceptShotMix?.defaultShare ?? 0)} value={conceptMultiShotShare} onChange={(e) => setConceptMultiShotShare(e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))} style={{ width: '100px', margin: '0.4rem' }} />
               <button type="button" className="btn-secondary" onClick={handleSaveConceptShare}>{en.admin.conceptModes.saveShare}</button>
-              <button type="button" className="btn-secondary" onClick={async () => { setConceptMultiShotShare(''); await getApi().admin.updateSettings({ conceptMultiShotShare: null }); }}>{en.admin.conceptModes.resetShare}</button>
+              <button type="button" className="btn-secondary" onClick={async () => { try { const res = await getApi().admin.updateSettings({ conceptMultiShotShare: null }); if (res.ok) { setConceptMultiShotShare(''); showToast(en.admin.conceptModes.resetSuccess, 'info'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); } else setErrorMsg(res.error.message); } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); } }}>{en.admin.conceptModes.resetShare}</button>
 
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>

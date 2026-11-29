@@ -207,4 +207,31 @@ describe('concepts/planner', () => {
       }
     }
   });
+
+  it('matches multi-shot share, supports availability fallback, locations, determinism, and no-script errors', () => {
+    const rate = (share: number) => {
+      let multi = 0;
+      for (let seed = 0; seed < 5000; seed++) {
+        const p = planConcept(lib, { seed, history: [], forceModeId: 'flat-lay', multiShotShare: share, isModeAvailable: isAvailable });
+        if ('shotStructure' in p && p.shotStructure !== 'single') multi++;
+      }
+      return multi / 5000;
+    };
+    expect(rate(0)).toBe(0);
+    expect(rate(1)).toBeLessThan(0.03);
+    expect(rate(70)).toBeGreaterThan(0.67);
+    expect(rate(70)).toBeLessThan(0.73);
+    expect(rate(100)).toBe(1);
+
+    const singleOnly = (id: string, scriptId: string) => scriptId !== 'multi-flat';
+    expect(planConcept(lib, { seed: 44, history: [], forceModeId: 'flat-lay', isModeAvailable: isAvailable, isScriptAvailable: singleOnly, multiShotShare: 100 }))
+      .toEqual(planConcept(lib, { seed: 44, history: [], forceModeId: 'flat-lay', isModeAvailable: isAvailable, isScriptAvailable: singleOnly }));
+    const fallback = planConcept(lib, { seed: 1, history: [], forceModeId: 'flat-lay', isModeAvailable: isAvailable, isScriptAvailable: (_m, id) => id === 'smooth-and-point', multiShotShare: 100 });
+    expect('scriptId' in fallback && fallback.scriptId).toBe('smooth-and-point');
+    const noScripts = planConcept(lib, { seed: 1, history: [], forceModeId: 'flat-lay', isModeAvailable: isAvailable, isScriptAvailable: () => false });
+    expect('error' in noScripts).toBe(true);
+    const located = planConcept(lib, { seed: 5, history: [], forceModeId: 'flat-lay', isModeAvailable: isAvailable, multiShotShare: 100 });
+    if ('extraLocations' in located && located.extraLocations?.[0]) expect(located.extraLocations[0].sceneId).not.toBe(located.sceneId);
+    expect(located).toEqual(planConcept(lib, { seed: 5, history: [], forceModeId: 'flat-lay', isModeAvailable: isAvailable, multiShotShare: 100 }));
+  });
 });
