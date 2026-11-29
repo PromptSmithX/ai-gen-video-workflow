@@ -1,4 +1,4 @@
-import type { ConceptDescription, CreativePlan, CreativePlanLabels } from '@shared/concepts';
+import { SHOT_COUNTS, type ConceptDescription, type CreativePlan, type CreativePlanLabels } from '@shared/concepts';
 import type { LoadedConceptLibrary } from './library';
 
 /**
@@ -16,6 +16,7 @@ export function describePlan(lib: LoadedConceptLibrary, plan: CreativePlan): Con
     ? manifest.options.lighting.find((o) => o.id === plan.lightingId)
     : undefined;
   const moodOpt = plan.moodId ? manifest.options.moods.find((o) => o.id === plan.moodId) : undefined;
+  const extraScenes = (plan.extraLocations ?? []).map((x) => manifest.options.scenes.find((o) => o.id === x.sceneId)?.label ?? x.sceneId);
 
   const labels: CreativePlanLabels = {
     mode: mode?.label ?? plan.modeId,
@@ -24,9 +25,12 @@ export function describePlan(lib: LoadedConceptLibrary, plan: CreativePlan): Con
     cast: plan.castId ? (castOpt?.label ?? plan.castId) : null,
     lighting: plan.lightingId ? (lightingOpt?.label ?? plan.lightingId) : null,
     mood: plan.moodId ? (moodOpt?.label ?? plan.moodId) : null,
+    shots: SHOT_COUNTS[plan.shotStructure] === 1 ? '1 shot' : `${SHOT_COUNTS[plan.shotStructure]} shots`,
+    extraScenes,
   };
 
-  const summary = [labels.mode, labels.scene, labels.cast, labels.lighting]
+  const sceneSummary = labels.scene && extraScenes.length ? `${labels.scene} → ${extraScenes[0]}` : labels.scene;
+  const summary = [labels.mode, labels.shots === '1 shot' ? null : labels.shots, sceneSummary, labels.cast, labels.lighting]
     .filter((s): s is string => Boolean(s && s.length > 0))
     .join(' · ');
 

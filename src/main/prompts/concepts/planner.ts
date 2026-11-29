@@ -15,6 +15,8 @@ export interface PlanConceptInput {
   forceModeId?: string;
   fixedModeId?: string;
   isModeAvailable: (modeId: string) => boolean;
+  multiShotShare?: number | null;
+  isScriptAvailable?: (modeId: string, scriptId: string) => boolean;
 }
 
 export type PlanConceptResult = CreativePlan | { error: string };
@@ -26,11 +28,12 @@ function sharesTag(a: ConceptOption, b: ConceptOption, tags: string[]): boolean 
 }
 
 interface DrawnOptions {
-  script: { id: string; shotStructure: ShotStructure };
+  script: { id: string; shotStructure: ShotStructure; locations?: 1 | 2 };
   sceneId: string | null;
   lightingId: string | null;
   castId: string | null;
   moodId: string | null;
+  extraLocations?: { sceneId: string; lightingId: string | null }[];
 }
 
 /**
@@ -128,10 +131,17 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
     return manifest.options[kind].find((o) => o.id === id);
   };
 
+  const scriptAvailable = (s: { id: string }) => input.isScriptAvailable?.(selectedMode.id, s.id) ?? true;
   const drawOptions = (): DrawnOptions => {
+    const available = selectedMode.scripts.filter((s) => s.weight > 0 && scriptAvailable(s));
+    const multi = available.filter((s) => s.shotStructure !== 'single');
+    const single = available.filter((s) => s.shotStructure === 'single');
+    let candidates = available;
+    const share = input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
+    if (multi.length > 0 && single.length > 0) candidates = rng() * 100 < share ? multi : single;
     // 3a. Script by weight (all 0 -> first script)
     let totalScriptWeight = 0;
-    for (const s of selectedMode.scripts) {
+    for (const s of candidates) {
       totalScriptWeight += s.weight;
     }
 
@@ -139,7 +149,7 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
     if (totalScriptWeight > 0) {
       const scriptThreshold = rng() * totalScriptWeight;
       let cumScript = 0;
-      for (const s of selectedMode.scripts) {
+      for (const s of candidates) {
         if (s.weight > 0) {
           cumScript += s.weight;
           if (scriptThreshold < cumScript) {
@@ -199,15 +209,29 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
       }
     }
 
+    let extraLocations: { sceneId: string; lightingId: string | null }[] | undefined;
+    if (pickedScript.locations === 2 && chosenIds.scenes) {
+      const candidatesScenes = selectedMode.scenes.filter((id) => id !== chosenIds.scenes && (selectedMode.lighting.length === 0 || selectedMode.lighting.some((lid) => {
+        const sc = getOption('scenes', id); const li = getOption('lighting', lid);
+        return !!sc && !!li && manifest.compatibility.every((r) => r.kinds.includes('scenes') && r.kinds.includes('lighting') ? sharesTag(sc, li, r.tags) : true);
+      })));
+      if (candidatesScenes.length) {
+        const sceneId = candidatesScenes[Math.floor(rng() * candidatesScenes.length)]!;
+        const lights = selectedMode.lighting.filter((lid) => { const sc=getOption('scenes', sceneId); const li=getOption('lighting', lid); return !!sc && !!li && manifest.compatibility.every((r) => !r.kinds.includes('scenes') || !r.kinds.includes('lighting') || sharesTag(sc, li, r.tags)); });
+        extraLocations = [{ sceneId, lightingId: lights.length ? lights[Math.floor(rng()*lights.length)]! : null }];
+      }
+    }
     return {
       script: {
         id: pickedScript.id,
         shotStructure: pickedScript.shotStructure as ShotStructure,
+        locations: pickedScript.locations as 1 | 2 | undefined,
       },
       sceneId: chosenIds.scenes,
       lightingId: chosenIds.lighting,
       castId: chosenIds.casts,
       moodId: chosenIds.moods,
+      extraLocations,
     };
   };
 
@@ -242,5 +266,6 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
     moodId: finalDraw.moodId,
     shotStructure: finalDraw.script.shotStructure,
     forcedMode,
+    ...(finalDraw.extraLocations ? { extraLocations: finalDraw.extraLocations } : {}),
   };
 }

@@ -26,6 +26,7 @@ export interface LoadedConceptLibrary {
     core: string;
     negatives: string;
     output: string;
+    outputMultiShot?: string;
   };
   modeBlocks: Record<string, ModeBlockSections>;
   modeVariations: Record<string, string>;
@@ -228,6 +229,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const coreText = readFileSafe(realBaseDir, manifest.blocks.core);
     const negativesText = readFileSafe(realBaseDir, manifest.blocks.negatives);
     const outputText = readFileSafe(realBaseDir, manifest.blocks.output);
+    const outputMultiShot = manifest.blocks.outputMultiShot ? readFileSafe(realBaseDir, manifest.blocks.outputMultiShot) : undefined;
 
     // core contains exactly one {{category_rules}}
     const coreMatches = coreText.match(/\{\{\s*category_rules\s*\}\}/g);
@@ -243,6 +245,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const textsToCheck: string[] = [
       negativesText,
       outputText,
+      ...(outputMultiShot ? [outputMultiShot] : []),
       manifest.sections.mood,
       manifest.sections.cast,
       manifest.sections.environment,
@@ -311,6 +314,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
           core: coreText,
           negatives: negativesText,
           output: outputText,
+          ...(outputMultiShot ? { outputMultiShot } : {}),
         },
         modeBlocks,
         modeVariations,

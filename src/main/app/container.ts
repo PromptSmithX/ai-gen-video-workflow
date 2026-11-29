@@ -162,6 +162,7 @@ export class AppContainer {
       conceptHistory: () => this.db.jobs.listRecentCreativePlans(CONCEPT_TEMPLATE_ID, 200),
     });
     this.prompts.setConceptWeights(adminSettings.conceptWeights ?? null);
+    this.prompts.setConceptMultiShotShare(adminSettings.conceptMultiShotShare ?? null);
     if (this.prompts.conceptLibraryWarning) {
       this.logger.warn('concept_library_warning', { message: this.prompts.conceptLibraryWarning });
     }
@@ -273,6 +274,7 @@ export class AppContainer {
       defaultTemplateId: stored.defaultTemplateId ?? null,
       defaultTemplateVersion: stored.defaultTemplateVersion ?? null,
       conceptWeights: stored.conceptWeights ?? null,
+      conceptMultiShotShare: stored.conceptMultiShotShare ?? null,
     };
   }
 
@@ -288,6 +290,7 @@ export class AppContainer {
       defaultTemplateId: input.defaultTemplateId !== undefined ? input.defaultTemplateId : current.defaultTemplateId ?? null,
       defaultTemplateVersion: input.defaultTemplateVersion !== undefined ? input.defaultTemplateVersion : current.defaultTemplateVersion ?? null,
       conceptWeights: input.conceptWeights !== undefined ? input.conceptWeights : current.conceptWeights ?? null,
+      conceptMultiShotShare: input.conceptMultiShotShare !== undefined ? input.conceptMultiShotShare : current.conceptMultiShotShare ?? null,
     };
 
     this.db.settings.set('admin_settings', updated);
@@ -323,6 +326,7 @@ export class AppContainer {
     }
 
     this.prompts.setConceptWeights(updated.conceptWeights ?? null);
+    this.prompts.setConceptMultiShotShare(updated.conceptMultiShotShare ?? null);
 
     return updated;
   }

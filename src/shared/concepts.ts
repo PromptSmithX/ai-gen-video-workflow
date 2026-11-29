@@ -31,8 +31,10 @@ export function isConceptCategory(categoryId: string): boolean {
 }
 
 /** Shot structures. Phase 1 libraries use only 'single' (one continuous take per Muse generation). */
-export const SHOT_STRUCTURES = ['single', 'two-shot', 'three-shot'] as const;
+export const SHOT_STRUCTURES = ['single', 'two-shot', 'three-shot', 'four-shot'] as const;
 export type ShotStructure = (typeof SHOT_STRUCTURES)[number];
+export const SHOT_COUNTS: Record<ShotStructure, number> = { single: 1, 'two-shot': 2, 'three-shot': 3, 'four-shot': 4 };
+export function isMultiShot(s: ShotStructure): boolean { return s !== 'single'; }
 
 /** Relative artwork / continuity risk of a mode; informational (Admin). */
 export const CONCEPT_RISKS = ['low', 'medium', 'high'] as const;
@@ -54,6 +56,13 @@ export const ConceptFileSchema = z
 export const CONCEPT_SEED_MAX = 0xffffffff;
 /** Planner seed (uint32). The renderer draws one with crypto.getRandomValues; main draws one when none is given. */
 export const ConceptSeedSchema = z.number().int().min(0).max(CONCEPT_SEED_MAX);
+export const ConceptPresetPatchSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('replaceLine'), find: z.string().min(1).max(500), replace: z.string().min(1).max(500) }),
+  z.object({ op: z.literal('replaceToEnd'), fromLine: z.string().min(1).max(300), file: ConceptFileSchema }),
+]);
+export type ConceptPresetPatch = z.infer<typeof ConceptPresetPatchSchema>;
+export const ConceptExtraLocationSchema = z.object({ sceneId: ConceptIdSchema, lightingId: ConceptIdSchema.nullable() });
+export type ConceptExtraLocation = z.infer<typeof ConceptExtraLocationSchema>;
 
 /** Admin weight overrides: mode id → weight (0 = disabled). Modes missing here keep their library weight. */
 export const ConceptWeightsSchema = z.record(ConceptIdSchema, z.number().min(0).max(1000));
@@ -75,6 +84,7 @@ export const CreativePlanSchema = z.object({
   shotStructure: z.enum(SHOT_STRUCTURES),
   /** True when an admin forced the mode for testing: weights and anti-repeat were skipped for the mode pick. */
   forcedMode: z.boolean(),
+  extraLocations: z.array(ConceptExtraLocationSchema).max(1).optional(),
 });
 export type CreativePlan = z.infer<typeof CreativePlanSchema>;
 
@@ -86,6 +96,8 @@ export interface CreativePlanLabels {
   cast: string | null;
   lighting: string | null;
   mood: string | null;
+  shots?: string;
+  extraScenes?: string[];
 }
 
 export interface ConceptDescription {
@@ -160,6 +172,8 @@ export const ConceptScriptSchema = z.object({
   /** Actions + camera timeline (blocks F and G). Required in composed modes; a preset carries its own timeline. */
   file: ConceptFileSchema.optional(),
   shotStructure: z.enum(SHOT_STRUCTURES),
+  locations: z.number().int().min(1).max(2).optional(),
+  presetPatches: z.array(ConceptPresetPatchSchema).max(20).optional(),
 });
 export type ConceptScript = z.infer<typeof ConceptScriptSchema>;
 
@@ -228,7 +242,9 @@ export const ConceptLibraryManifestSchema = z.object({
   /** Seconds the scripts are written for (informational: Muse has no duration field). */
   durationSeconds: z.number().int().positive().max(60),
   /** Library-wide blocks: A (core, holds `{{category_rules}}`), H (negatives) and I (output). */
-  blocks: z.object({ core: ConceptFileSchema, negatives: ConceptFileSchema, output: ConceptFileSchema }),
+  blocks: z.object({ core: ConceptFileSchema, negatives: ConceptFileSchema, output: ConceptFileSchema, outputMultiShot: ConceptFileSchema.optional() }),
+  shotMix: z.object({ multiShotShare: z.number().int().min(0).max(100) }).optional(),
+  shotForbiddenPhrases: z.object({ single: z.array(z.string().min(1).max(200)).max(50).default([]), multi: z.array(z.string().min(1).max(200)).max(50).default([]) }).optional(),
   /** Heading lines the composer puts above the option texts of blocks C, D and E. */
   sections: z.object({
     mood: z.string().min(1).max(200),

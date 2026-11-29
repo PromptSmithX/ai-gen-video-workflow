@@ -1,11 +1,13 @@
 {
   "id": "tshirt-concepts",
-  "version": "placeholder-v1",
+  "version": "placeholder-v2",
   "title": "T-shirt — auto concept, 8 presentation modes (PLACEHOLDER)",
   "placeholder": true,
   "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/tshirt/ replaces it.",
   "durationSeconds": 10,
-  "blocks": { "core": "core.md", "negatives": "negatives.md", "output": "output.md" },
+  "blocks": { "core": "core.md", "negatives": "negatives.md", "output": "output.md", "outputMultiShot": "output-multishot.md" },
+  "shotMix": { "multiShotShare": 70 },
+  "shotForbiddenPhrases": { "single": ["HARD CUT"], "multi": ["continuous, uninterrupted", "no scene cuts"] },
   "sections": {
     "mood": "## VIDEO CONCEPT",
     "cast": "## CAST AND ROLE",

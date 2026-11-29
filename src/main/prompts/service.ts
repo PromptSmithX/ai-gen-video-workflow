@@ -100,6 +100,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
   let conceptLibraryWarning: string | null = null;
   let loadedLib: LoadedConceptLibrary | null = null;
   let conceptWeights: ConceptWeights | null = null;
+  let conceptMultiShotShare: number | null = null;
 
   // 1. Load built-in templates from <builtinDir>/master/*.md or <builtinDir>/*.md
   const masterDir = path.join(builtinDir, 'master');
@@ -408,6 +409,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
           conceptModes,
+          conceptShotMix: { defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0, share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0 },
         });
       }
 
@@ -853,6 +855,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       }
       const parsed = ConceptWeightsSchema.safeParse(weights);
       conceptWeights = parsed.success ? parsed.data : null;
+    },
+    setConceptMultiShotShare(share: number | null): void {
+      conceptMultiShotShare = share !== null && Number.isInteger(share) && share >= 0 && share <= 100 ? share : null;
     },
 
     describeConcept(plan: CreativePlan): ConceptDescription | null {

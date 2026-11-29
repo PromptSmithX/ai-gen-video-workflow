@@ -1,4 +1,5 @@
-import type { CreativePlan } from '@shared/concepts';
+import { isMultiShot, type CreativePlan } from '@shared/concepts';
+import { applyPresetPatches } from './patches';
 import type { LoadedConceptLibrary } from './library';
 
 /**
@@ -23,13 +24,18 @@ export function composeConceptBody(
 
   // Preset mode
   if (mode?.preset !== undefined) {
-    const cleanPresetBody = presetBody ? presetBody.replace(/\r?\n?\{\{\s*category_rules\s*\}\}/g, '').trim() : null;
+    let cleanPresetBody = presetBody ? presetBody.replace(/\r?\n?\{\{\s*category_rules\s*\}\}/g, '').trim() : null;
+    const presetScript = mode.scripts.find((s) => s.id === plan.scriptId);
+    if (cleanPresetBody && presetScript?.presetPatches) {
+      const patched = applyPresetPatches(cleanPresetBody, presetScript.presetPatches, () => '');
+      if ('text' in patched) cleanPresetBody = patched.text;
+    }
     const variationText = lib.modeVariations[plan.modeId] ?? null;
     const parts = [
       cleanPresetBody,
       variationText,
       castOpt?.text ?? null,
-      sceneOpt?.text ?? null,
+      sceneOpt ? (plan.extraLocations?.[0] ? `### LOCATION A\n\n${sceneOpt.text}\n\n### LOCATION B\n\n${manifest.options.scenes.find((s) => s.id === plan.extraLocations![0]!.sceneId)?.text ?? ''}` : sceneOpt.text) : null,
     ];
 
     return parts
@@ -54,17 +60,24 @@ export function composeConceptBody(
 
   let environmentSection: string | null = null;
   if (sceneOpt || lightingOpt) {
+    const extra = plan.extraLocations?.[0];
+    const extraScene = extra ? manifest.options.scenes.find((o) => o.id === extra.sceneId) : undefined;
+    const extraLighting = extra?.lightingId ? manifest.options.lighting.find((o) => o.id === extra.lightingId) : undefined;
+    if (extraScene) {
+      environmentSection = `${manifest.sections.environment}\n\n### LOCATION A\n\n${sceneOpt?.text ?? ''}${lightingOpt ? `\n\n${lightingOpt.text}` : ''}\n\n### LOCATION B\n\n${extraScene.text}${extraLighting ? `\n\n${extraLighting.text}` : ''}`;
+    } else {
     const envTexts = [sceneOpt?.text, lightingOpt?.text]
       .filter((t): t is string => Boolean(t && t.trim().length > 0))
       .map((t) => t.trim());
     if (envTexts.length > 0) {
       environmentSection = `${manifest.sections.environment}\n\n${envTexts.join('\n\n')}`;
     }
+    }
   }
 
   const scriptText = lib.getScriptText(plan.modeId, plan.scriptId) ?? '';
   const negativesAndAvoid = `${lib.texts.negatives}\n\n${modeBlock?.avoid ?? ''}`;
-  const output = lib.texts.output;
+  const output = isMultiShot(plan.shotStructure) ? (lib.texts.outputMultiShot ?? lib.texts.output) : lib.texts.output;
 
   const parts = [
     opening,
