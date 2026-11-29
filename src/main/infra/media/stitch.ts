@@ -25,23 +25,32 @@ export function buildClipStitchArgs(opts: { inputs: Array<StitchClipInput & { pr
   const first = opts.inputs[0]!.probe;
   const w = even(first.width);
   const h = even(first.height);
-  const fps = (first.fps > 0 && first.fps <= 120 ? first.fps : 24).toFixed(3);
+  const fps = String(first.fps > 0 && first.fps <= 120 ? first.fps : 24);
   const filters: string[] = [];
   opts.inputs.forEach((input, index) => {
     const from = input.fromSec.toFixed(3);
     const to = input.toSec.toFixed(3);
     const duration = (input.toSec - input.fromSec).toFixed(3);
-    filters.push(`[${index}:v]trim=start=${from}:end=${to},setpts=PTS-STARTPTS,scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p[v${index}]`);
+    filters.push(
+      `[${index}:v]trim=start=${from}:end=${to},setpts=PTS-STARTPTS,scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
+    );
     if (input.probe.hasAudio) {
       const fadeOut = Math.max(0, input.toSec - input.fromSec - 0.03).toFixed(3);
-      filters.push(`[${index}:a]atrim=start=${from}:end=${to},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,afade=t=in:st=0:d=0.03,afade=t=out:st=${fadeOut}:d=0.03[a${index}]`);
+      filters.push(
+        `[${index}:a]atrim=start=${from}:end=${to},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,afade=t=in:st=0:d=0.03,afade=t=out:st=${fadeOut}:d=0.03[a${index}]`,
+      );
     } else {
       filters.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${duration}[a${index}]`);
     }
   });
   filters.push(`${opts.inputs.map((_, index) => `[v${index}][a${index}]`).join('')}concat=n=${opts.inputs.length}:v=1:a=1[v][a]`);
   return [
-    '-y', '-loglevel', 'error', ...opts.inputs.flatMap((input) => ['-i', input.path]), '-filter_complex', filters.join(';'),
+    '-y',
+    '-loglevel',
+    'error',
+    ...opts.inputs.flatMap((input) => ['-i', input.path]),
+    '-filter_complex',
+    filters.join(';'),
     '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', opts.outputPath,
   ];
@@ -178,7 +187,8 @@ export function createFfmpegStitcher(opts: {
     async stitchClips({ inputs, outputPath }) {
       let reason = 'error';
       try {
-        if (inputs.length < 2 || inputs.length > 4) {
+        const invalidInputCount = inputs.length < 2 || inputs.length > 4;
+        if (invalidInputCount) {
           reason = 'bad_inputs';
           throw new Error(reason);
         }
@@ -186,7 +196,8 @@ export function createFfmpegStitcher(opts: {
         for (const input of inputs) {
           const probeResult = await probe(input.path);
           const toSec = Math.min(input.toSec, probeResult.durationSec);
-          if (input.fromSec < 0 || toSec - input.fromSec < 0.5) {
+          const invalidWindow = input.fromSec < 0 || toSec - input.fromSec < 0.5;
+          if (invalidWindow) {
             reason = 'window_out_of_range';
             throw new Error(reason);
           }
