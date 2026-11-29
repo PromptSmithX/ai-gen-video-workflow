@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { Category } from '@shared/domain';
 import type { PromptTemplate, PromptTemplateSummary, QualityReport } from '@shared/prompt';
 import type { DiagnosticsPreview, ProviderStatus } from '@shared/ipc';
+import { isConceptTemplateId } from '@shared/concepts';
 import { getApi } from '../api';
 import { en } from '../i18n/en';
 import { useToast } from '../components/Toast';
@@ -78,6 +79,12 @@ function AdminContent({
   const [newVersionBody, setNewVersionBody] = useState('');
   const [validationReport, setValidationReport] = useState<QualityReport | null>(null);
   const [templateErrors, setTemplateErrors] = useState<string[]>([]);
+  const [conceptWeights, setConceptWeights] = useState<Record<string, number>>({});
+  const [conceptMultiShotShare, setConceptMultiShotShare] = useState<number | ''>('');
+  const [modeJobStats, setModeJobStats] = useState<
+    Record<string, { approved: number; rejected: number; total: number }>
+  >({});
+  const [shotJobStats, setShotJobStats] = useState<Record<string, { approved: number; rejected: number; total: number }>>({});
 
   // Diagnostics
   const [diagnostics, setDiagnostics] = useState<DiagnosticsPreview | null>(null);
@@ -85,8 +92,12 @@ function AdminContent({
   useEffect(() => {
     let active = true;
     const api = getApi();
-    void Promise.all([api.admin.getSettings(), api.prompts.listTemplates()])
-      .then(([settingsRes, tplsRes]) => {
+    void Promise.all([
+      api.admin.getSettings(),
+      api.prompts.listTemplates(),
+      api.jobs.list ? Promise.resolve(api.jobs.list({ limit: 500 })) : Promise.resolve(null),
+    ])
+      .then(([settingsRes, tplsRes, jobsRes]) => {
         if (!active) return;
         if (settingsRes.ok) {
           const s = settingsRes.data;
@@ -96,6 +107,10 @@ function AdminContent({
           setLogRetentionDays(s.logRetentionDays);
           setAdminUsersStr(s.adminUsers.join(', '));
           setCategories(s.categories);
+          if (s.conceptWeights) {
+            setConceptWeights(s.conceptWeights);
+          }
+          setConceptMultiShotShare(s.conceptMultiShotShare ?? '');
         } else {
           setErrorMsg(settingsRes.error.message);
         }
@@ -104,6 +119,31 @@ function AdminContent({
           setTemplates(tplsRes.data);
           const first = tplsRes.data[0];
           if (first) setSelectedTemplateKey(`${first.id}@@${first.version}`);
+        }
+
+        if (jobsRes && jobsRes.ok && Array.isArray(jobsRes.data)) {
+          const stats: Record<string, { approved: number; rejected: number; total: number }> = {};
+          const shotStats: Record<string, { approved: number; rejected: number; total: number }> = {};
+          for (const item of jobsRes.data) {
+            const modeId = item.job?.creativePlan?.modeId;
+            if (!modeId) continue;
+            if (!stats[modeId]) {
+              stats[modeId] = { approved: 0, rejected: 0, total: 0 };
+            }
+            stats[modeId].total += 1;
+            const shot = item.job?.creativePlan?.shotStructure === 'single' ? '1 shot' : `${item.job?.creativePlan?.shotStructure?.replace('-shot', '') ?? 1} shots`;
+            if (!shotStats[shot]) shotStats[shot] = { approved: 0, rejected: 0, total: 0 };
+            shotStats[shot].total += 1;
+            if (item.job.reviewStatus === 'approved') {
+              stats[modeId].approved += 1;
+              shotStats[shot].approved += 1;
+            } else if (item.job.reviewStatus === 'rejected') {
+              stats[modeId].rejected += 1;
+              shotStats[shot].rejected += 1;
+            }
+          }
+          setModeJobStats(stats);
+          setShotJobStats(shotStats);
         }
       })
       .catch((err) => {
@@ -123,9 +163,11 @@ function AdminContent({
     if (!id) return;
     let active = true;
     const api = getApi();
-    void api.prompts.getTemplate({ id, version }).then((res) => {
+    const tplPromise = api.prompts.getTemplate ? api.prompts.getTemplate({ id, version }) : null;
+    if (!tplPromise) return;
+    void Promise.resolve(tplPromise).then((res) => {
       if (!active) return;
-      if (res.ok) {
+      if (res && res.ok) {
         setActiveTemplate(res.data);
         setNewVersionTitle(res.data.title);
         setNewVersionBody(res.data.body);
@@ -230,7 +272,7 @@ function AdminContent({
 
   // Template actions
   const handleSaveTemplateVersion = async () => {
-    if (!activeTemplate || !newVersionBody) return;
+    if (!activeTemplate || !newVersionBody || isConceptTemplateId(activeTemplate.id)) return;
     setErrorMsg(null);
     try {
       const api = getApi();
@@ -271,6 +313,63 @@ function AdminContent({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : en.errors.generic);
     }
+  };
+
+  const conceptTemplate = templates.find((t) => isConceptTemplateId(t.id));
+  const conceptModes = conceptTemplate?.conceptModes ?? [];
+  const selectedTemplateId = selectedTemplateKey.split('@@')[0] ?? '';
+  const isConceptTemplate = isConceptTemplateId(activeTemplate?.id ?? selectedTemplateId);
+
+  const handleSaveConceptWeights = async () => {
+    setErrorMsg(null);
+    try {
+      const api = getApi();
+      const weightsToSave: Record<string, number> = {};
+      for (const m of conceptModes) {
+        const val = conceptWeights[m.id] ?? m.weight ?? m.defaultWeight;
+        weightsToSave[m.id] = Math.max(0, Math.min(1000, Number(val) || 0));
+      }
+      const res = await api.admin.updateSettings({ conceptWeights: weightsToSave });
+      if (res.ok) {
+        showToast(en.admin.conceptModes.savedSuccess, 'success');
+        const tplsRes = await api.prompts.listTemplates();
+        if (tplsRes.ok) setTemplates(tplsRes.data);
+      } else {
+        setErrorMsg(res.error.message);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : en.errors.generic);
+    }
+  };
+
+  const handleResetConceptWeights = async () => {
+    setErrorMsg(null);
+    try {
+      const api = getApi();
+      const res = await api.admin.updateSettings({ conceptWeights: null });
+      if (res.ok) {
+        showToast(en.admin.conceptModes.resetSuccess, 'info');
+        const resetMap: Record<string, number> = {};
+        for (const m of conceptModes) {
+          resetMap[m.id] = m.defaultWeight;
+        }
+        setConceptWeights(resetMap);
+        const tplsRes = await api.prompts.listTemplates();
+        if (tplsRes.ok) setTemplates(tplsRes.data);
+      } else {
+        setErrorMsg(res.error.message);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : en.errors.generic);
+    }
+  };
+
+  const handleSaveConceptShare = async () => {
+    try {
+      const res = await getApi().admin.updateSettings({ conceptMultiShotShare: conceptMultiShotShare === '' ? null : conceptMultiShotShare });
+      if (res.ok) { showToast(en.admin.conceptModes.shareSavedSuccess, 'success'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); }
+      else setErrorMsg(res.error.message);
+    } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); }
   };
 
   // Categories & Storage save
@@ -608,11 +707,18 @@ function AdminContent({
               {en.admin.promptMaster.saveNewVersion}
             </h4>
 
+            {isConceptTemplate && (
+              <p className="info-text" style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>
+                {en.admin.promptMaster.conceptLibraryNotice}
+              </p>
+            )}
+
             <div className="form-group">
               <label htmlFor="tpl-version-title">{en.admin.promptMaster.versionTitle}</label>
               <input
                 id="tpl-version-title"
                 type="text"
+                disabled={isConceptTemplate}
                 value={newVersionTitle}
                 onChange={(e) => setNewVersionTitle(e.target.value)}
               />
@@ -623,6 +729,7 @@ function AdminContent({
               <input
                 id="tpl-version-note"
                 type="text"
+                disabled={isConceptTemplate}
                 placeholder="e.g. Added garment seam stability instructions"
                 value={newVersionNote}
                 onChange={(e) => setNewVersionNote(e.target.value)}
@@ -634,6 +741,7 @@ function AdminContent({
               <textarea
                 id="tpl-version-body"
                 rows={6}
+                disabled={isConceptTemplate}
                 value={newVersionBody}
                 onChange={(e) => setNewVersionBody(e.target.value)}
                 style={{ fontFamily: 'monospace', fontSize: '0.8125rem' }}
@@ -681,12 +789,90 @@ function AdminContent({
             <button
               type="button"
               className="btn-primary"
-              disabled={!newVersionBody || templateErrors.length > 0}
+              disabled={isConceptTemplate || !newVersionBody || templateErrors.length > 0}
               onClick={handleSaveTemplateVersion}
             >
               {en.admin.promptMaster.saveButton}
             </button>
           </div>
+
+          {/* Concept modes card */}
+          {conceptModes.length > 0 && (
+            <div className="card">
+              <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>
+                {en.admin.conceptModes.title}
+              </h3>
+              <p className="info-text" style={{ marginBottom: '1rem', color: 'var(--text-muted)' }}>
+                {en.admin.conceptModes.subtitle}
+              </p>
+              <label htmlFor="concept-multishot-share">{en.admin.conceptModes.multiShotShare}</label>
+              {conceptTemplate?.conceptShotMix?.montage && <div className="info-text">{en.admin.conceptModes.multiShotShareMontageHint}</div>}
+              <input id="concept-multishot-share" type="number" min={0} max={100} placeholder={String(conceptTemplate?.conceptShotMix?.defaultShare ?? 0)} value={conceptMultiShotShare} onChange={(e) => setConceptMultiShotShare(e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))} style={{ width: '100px', margin: '0.4rem' }} />
+              <button type="button" className="btn-secondary" onClick={handleSaveConceptShare}>{en.admin.conceptModes.saveShare}</button>
+              <button type="button" className="btn-secondary" onClick={async () => { try { const res = await getApi().admin.updateSettings({ conceptMultiShotShare: null }); if (res.ok) { setConceptMultiShotShare(''); showToast(en.admin.conceptModes.shareResetSuccess, 'info'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); } else setErrorMsg(res.error.message); } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); } }}>{en.admin.conceptModes.resetShare}</button>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
+                    <th style={{ padding: '0.5rem' }}>{en.admin.conceptModes.mode}</th>
+                    <th style={{ padding: '0.5rem' }}>{en.admin.conceptModes.risk}</th>
+                    <th style={{ padding: '0.5rem' }}>{en.admin.conceptModes.defaultWeight}</th>
+                    <th style={{ padding: '0.5rem' }}>{en.admin.conceptModes.weight}</th>
+                    <th style={{ padding: '0.5rem' }}>{en.admin.conceptModes.available}</th>
+                    <th style={{ padding: '0.5rem' }}>{en.admin.conceptModes.stats}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conceptModes.map((mode) => {
+                    const stats = modeJobStats[mode.id] ?? { approved: 0, rejected: 0, total: 0 };
+                    const currentWeight = conceptWeights[mode.id] ?? mode.weight ?? mode.defaultWeight;
+                    return (
+                      <tr key={mode.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                        <td style={{ padding: '0.5rem', fontWeight: 500 }}>{mode.label}</td>
+                        <td style={{ padding: '0.5rem', textTransform: 'capitalize' }}>{mode.risk}</td>
+                        <td style={{ padding: '0.5rem' }}>{mode.defaultWeight}</td>
+                        <td style={{ padding: '0.5rem' }}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={1000}
+                            aria-label={`${mode.label} ${en.admin.conceptModes.weight}`}
+                            value={currentWeight}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                              setConceptWeights((prev) => ({
+                                ...prev,
+                                [mode.id]: isNaN(val) ? 0 : Math.max(0, Math.min(1000, val)),
+                              }));
+                            }}
+                            style={{ width: '80px', padding: '0.25rem 0.5rem' }}
+                          />
+                        </td>
+                        <td style={{ padding: '0.5rem' }}>
+                          {mode.available ? en.admin.conceptModes.yes : en.admin.conceptModes.no}
+                        </td>
+                        <td style={{ padding: '0.5rem' }}>
+                          {stats.approved} / {stats.rejected} / {stats.total}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div style={{ marginTop: '0.75rem' }}>
+                {(['1 shot', 'Multi-shot'] as const).map((label) => { const s = label === '1 shot' ? (shotJobStats['1 shot'] ?? { approved: 0, rejected: 0, total: 0 }) : Object.entries(shotJobStats).filter(([k]) => k !== '1 shot').reduce((a, [,v]) => ({ approved: a.approved + v.approved, rejected: a.rejected + v.rejected, total: a.total + v.total }), { approved: 0, rejected: 0, total: 0 }); return <div key={label}>{label}: {s.approved} / {s.rejected} / {s.total}</div>; })}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.25rem' }}>
+                <button type="button" className="btn-primary" onClick={handleSaveConceptWeights}>
+                  {en.admin.conceptModes.saveWeights}
+                </button>
+                <button type="button" className="btn-secondary" onClick={handleResetConceptWeights}>
+                  {en.admin.conceptModes.resetWeights}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

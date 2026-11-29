@@ -289,6 +289,27 @@ export function Queue({ highlightJobId }: QueueProps): React.JSX.Element {
                           {job.segment >= 1 ? en.queue.twoClip.clipB : en.queue.twoClip.clipA}
                         </div>
                       )}
+                      {job.creativePlan?.montage && isActive && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                          {en.queue.montage.clip.replace('{current}', String(job.segment + 1)).replace('{total}', String(job.creativePlan.montage.clips.length))}
+                        </div>
+                      )}
+                      {item.concept && (
+                        <div
+                          title={item.concept.summary}
+                          style={{
+                            fontSize: '0.75rem',
+                            color: 'var(--text-muted)',
+                            marginTop: 2,
+                            maxWidth: '240px',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {item.concept.summary}
+                        </div>
+                      )}
                     </td>
 
                     {/* Created */}

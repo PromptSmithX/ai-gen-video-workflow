@@ -174,3 +174,26 @@ When a job specifies `categoryGroup: 'calendar'`, the PromptService automaticall
 4. Hands positioned on outer edges away from printable areas.
 5. Holding the opened page flat, front-facing, and unobstructed for at least 2–3 seconds with all four page edges clearly visible against the background.
 
+
+---
+
+## 8. T-shirt Concept Template (`tshirt-concepts`)
+
+The `t-shirt` category defaults to a **virtual** template, `tshirt-concepts`. It is not a single file. Each prompt is
+composed per job from a concept library:
+
+- the company library is `prompts/company/concepts/tshirt/` (gitignored);
+- the tracked placeholder is `prompts/concepts/tshirt/`.
+
+How it relates to the other templates:
+
+- It is listed by `listTemplates()` only when a library loads, and it never takes part in default resolution.
+- `findDefaultNonCalendarTemplate` ignores it, so other categories keep their current default.
+- The company T-shirt Master (`tshirt-review`) is unchanged and stays selectable. The concept library uses it verbatim
+  as the `held-review` preset mode.
+- Admin cannot "Save as New Version" for `tshirt-concepts`. Its text is changed by editing the library files and
+  bumping `library.json` `version`.
+
+Mode weights can be overridden in Admin (`AdminSettings.conceptWeights`, 0 = disabled). Every job stores the creative
+plan it was composed from (`jobs.creative_plan_json`). Library format, composition order, planner and checks:
+[`docs/prompts/tshirt-concepts.md`](./tshirt-concepts.md).

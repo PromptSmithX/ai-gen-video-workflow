@@ -1,10 +1,23 @@
 /** Prompt Master / template contracts (brief §6). */
+import type { ConceptModeSummary, ConceptView } from './concepts';
 
 /**
  * Longest prompt text the app handles: the Muse4AI chat message limit (`CHAT_PROMPT_MAX`, also muse.ai's own).
  * Default for PROMPT_MAX_CHARS and the size cap of every IPC field that carries prompt text.
  */
 export const PROMPT_TEXT_MAX_CHARS = 32000;
+export const MONTAGE_PROMPT_MAX_CHARS = 4 * PROMPT_TEXT_MAX_CHARS + 1000;
+export function montageClipMarker(n: number, total: number): string { return `===== CLIP ${n}/${total} =====`; }
+export function joinMontagePrompt(parts: string[]): string { return parts.map((p, i) => `${montageClipMarker(i + 1, parts.length)}\n\n${p.trim()}`).join('\n\n'); }
+export function splitMontagePrompt(text: string, expected: number): string[] | null {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const re = /^===== CLIP (\d+)\/(\d+) =====$/;
+  const markers = lines.map((l, i) => ({ m: l.trim().match(re), i })).filter((x) => x.m);
+  if (markers.length !== expected || markers[0]!.i > 0 && lines.slice(0, markers[0]!.i).some((l) => l.trim())) return null;
+  const out: string[] = [];
+  for (let i = 0; i < markers.length; i++) { const m = markers[i]!.m!; if (Number(m[1]) !== i + 1 || Number(m[2]) !== expected) return null; const end = markers[i + 1]?.i ?? lines.length; const part = lines.slice(markers[i]!.i + 1, end).join('\n').trim(); if (!part) return null; out.push(part); }
+  return out;
+}
 
 /** Allowed template variables. Unknown `{{x}}` placeholders are a validation error. */
 export const PROMPT_VARIABLES = [
@@ -45,6 +58,9 @@ export interface PromptTemplateSummary {
   isDefault: boolean;
   createdAt: string | null;
   note: string | null;
+  /** Concept template (`tshirt-concepts`) only: its presentation modes with effective weights. */
+  conceptModes?: ConceptModeSummary[];
+  conceptShotMix?: import('./concepts').ConceptShotMixSummary;
 }
 
 export interface PromptTemplate extends PromptTemplateSummary {
@@ -82,6 +98,11 @@ export interface RenderedPrompt {
   quality: QualityReport;
   /** Validation errors (unknown placeholder, too long, missing variable...). Empty = valid. */
   errors: string[];
+  /**
+   * Concept template only: the creative plan this text was composed from, its labels and the pre-send checks.
+   * Send `concept.plan` back as `conceptPlan` in CreateJobInput so the job gets exactly this text.
+   */
+  concept?: ConceptView;
 }
 
 /** Calendar template where the interior artwork is composited locally onto a blank page (compositor sidecar). */

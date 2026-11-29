@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { Queue } from './Queue';
 import { setApiOverride } from '../api';
 import type { PodApi, JobView } from '@shared/ipc';
@@ -36,6 +36,7 @@ describe('Queue Screen', () => {
       reviewStatus: 'pending',
       segment: 0,
       segmentAPath: null,
+      segmentClips: [],
       submitIntentAt: '2026-11-20T10:00:00.000Z',
       acceptedAt: '2026-11-20T10:00:05.000Z',
       completedAt: null,
@@ -79,6 +80,7 @@ describe('Queue Screen', () => {
       reviewStatus: 'pending',
       segment: 0,
       segmentAPath: null,
+      segmentClips: [],
       submitIntentAt: '2026-11-20T10:00:00.000Z',
       acceptedAt: null,
       completedAt: null,
@@ -252,6 +254,92 @@ describe('Queue Screen', () => {
 
     // Calendar badge is rendered
     expect(screen.getByText('Calendar')).toBeDefined();
+  });
+
+  it('shows the concept summary line for a concept job and nothing for other jobs', async () => {
+    const conceptJob: JobView = {
+      ...activeJobNoProgress,
+      job: {
+        ...activeJobNoProgress.job,
+        id: 'job-concept-1',
+        skuSnapshot: 'TS-CONCEPT',
+      },
+      category: 'T-shirt',
+      concept: {
+        summary: 'Flat Lay Product Review · Bed surface · Hands only · Soft window daylight',
+        labels: {
+          mode: 'Flat Lay',
+          script: 'Standard',
+          scene: 'Bed surface',
+          cast: 'Hands only',
+          lighting: 'Soft window daylight',
+          mood: null,
+        },
+      },
+    };
+
+    const regularJob: JobView = {
+      ...activeJobNoProgress,
+      job: {
+        ...activeJobNoProgress.job,
+        id: 'job-regular-1',
+        skuSnapshot: 'TS-REGULAR',
+      },
+      category: 'T-shirt',
+      concept: undefined,
+    };
+
+    mockList.mockResolvedValueOnce({
+      ok: true,
+      data: [conceptJob, regularJob],
+    });
+
+    render(<Queue />);
+
+    await waitFor(() => {
+      expect(screen.getByText('TS-CONCEPT')).toBeDefined();
+      expect(screen.getByText('TS-REGULAR')).toBeDefined();
+    });
+
+    // Summary line is shown for the concept job
+    expect(
+      screen.getByText('Flat Lay Product Review · Bed surface · Hands only · Soft window daylight'),
+    ).toBeDefined();
+
+    // Verify row for regular job does not have any concept summary
+    const regularRow = screen.getByText('TS-REGULAR').closest('tr');
+    expect(regularRow?.textContent).not.toContain('Flat Lay Product Review');
+  });
+  it('an active montage job shows Clip 2/3', async () => {
+    const montageJob = {
+      ...activeJobNoProgress,
+      job: {
+        ...activeJobNoProgress.job,
+        state: 'RUNNING' as const,
+        segment: 1,
+        creativePlan: {
+          libraryId: 'tshirt-concepts', libraryVersion: 'v1', seed: 1,
+          modeId: 'flat-lay', scriptId: 'product-review', sceneId: null, castId: null,
+          lightingId: null, moodId: null, shotStructure: 'three-shot' as const, forcedMode: false,
+          montage: { recipeId: 'three-clip', clips: [
+            { modeId: 'flat-lay', scriptId: 'product-review', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } },
+            { modeId: 'top-down', scriptId: 'product-review', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } },
+            { modeId: 'close-up', scriptId: 'product-review', sceneId: null, castId: null, lightingId: null, moodId: null, window: { from: 0, to: 3 } },
+          ] },
+        },
+      },
+    };
+    mockList.mockResolvedValue({ ok: true, data: [montageJob] });
+    const view = render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Clip 2/3')).toBeDefined());
+    mockList.mockResolvedValue({ ok: true, data: [{ ...montageJob, job: { ...montageJob.job, state: 'SUCCEEDED' as const } }] });
+    view.unmount();
+    render(<Queue />);
+    await waitFor(() => expect(screen.queryByText('Clip 2/3')).toBeNull());
+    mockList.mockResolvedValue({ ok: true, data: [{ ...montageJob, job: { ...montageJob.job, promptTemplateId: 'calendar-review-2clip', creativePlan: null } }] });
+    cleanup();
+    render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Clip 2/2 — inside page')).toBeDefined());
   });
 });
 

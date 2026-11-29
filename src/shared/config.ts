@@ -1,4 +1,5 @@
 /** Effective application configuration (env defaults + admin settings). Loaded/validated in main only. */
+import type { ConceptWeights } from './concepts';
 import type { Category } from './domain';
 
 export type ProviderMode = 'mock' | 'bridge';
@@ -55,4 +56,11 @@ export interface AdminSettings {
   adminUsers: string[];
   defaultTemplateId: string | null;
   defaultTemplateVersion: string | null;
+  /**
+   * Concept mode weight overrides (mode id → weight, 0 = disabled); null/absent = library weights. The container
+   * pushes it to `PromptService.setConceptWeights` at startup and after every update.
+   */
+  conceptWeights?: ConceptWeights | null;
+  /** Effective multi-shot share override; null uses the library default. */
+  conceptMultiShotShare?: number | null;
 }

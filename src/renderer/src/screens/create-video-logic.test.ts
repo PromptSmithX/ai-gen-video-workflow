@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   aspectWarning,
   buildCreateJobPayload,
+  findConceptTemplate,
   findDefaultNonCalendarTemplate,
+  generateConceptSeed,
   isGenerateEnabled,
   makeTemplateKey,
   pickTemplateForCategory,
@@ -12,6 +14,7 @@ import {
 import type { Category } from '@shared/domain';
 import type { PromptTemplateSummary } from '@shared/prompt';
 import type { StagedImage } from '@shared/ipc';
+import type { CreativePlan } from '@shared/concepts';
 
 describe('create-video-logic pure functions', () => {
   const frontCoverImage: StagedImage = {
@@ -129,6 +132,74 @@ describe('create-video-logic pure functions', () => {
       expect(payload.sourceToken).toBe('token_front_cover_123');
       expect(payload.interiorArtworkToken).toBeUndefined();
       expect('interiorArtworkToken' in payload).toBe(false);
+    });
+
+    it('Concept template: payload carries conceptSeed and conceptPlan, even if promptOverride is set', () => {
+      const mockPlan: CreativePlan = {
+        libraryId: 'tshirt-concepts',
+        libraryVersion: '1.0.0',
+        seed: 12345,
+        modeId: 'flat-lay',
+        scriptId: 'script-1',
+        sceneId: 'scene-1',
+        castId: null,
+        lightingId: null,
+        moodId: null,
+        shotStructure: 'single',
+        forcedMode: false,
+      };
+
+      const params: BuildPayloadParams = {
+        clientRequestId: 'req-uuid-4',
+        stagedImage: frontCoverImage,
+        isCalendar: false,
+        normalizedSku: 'TS-003',
+        selectedCategoryId: 't-shirt',
+        templateId: 'tshirt-concepts',
+        templateVersion: '1.0.0',
+        promptOverride: 'Edited custom prompt text',
+        conceptSeed: 12345,
+        conceptPlan: mockPlan,
+      };
+
+      const payload = buildCreateJobPayload(params);
+      expect(payload.templateId).toBe('tshirt-concepts');
+      expect(payload.conceptSeed).toBe(12345);
+      expect(payload.conceptPlan).toEqual(mockPlan);
+      expect(payload.promptOverride).toBe('Edited custom prompt text');
+    });
+
+    it('Non-concept template: payload omits conceptSeed and conceptPlan even if provided in params', () => {
+      const mockPlan: CreativePlan = {
+        libraryId: 'tshirt-concepts',
+        libraryVersion: '1.0.0',
+        seed: 12345,
+        modeId: 'flat-lay',
+        scriptId: 'script-1',
+        sceneId: null,
+        castId: null,
+        lightingId: null,
+        moodId: null,
+        shotStructure: 'single',
+        forcedMode: false,
+      };
+
+      const params: BuildPayloadParams = {
+        clientRequestId: 'req-uuid-5',
+        stagedImage: frontCoverImage,
+        isCalendar: false,
+        normalizedSku: 'TS-004',
+        selectedCategoryId: 't-shirt',
+        templateId: 'product-review',
+        templateVersion: 'v2',
+        conceptSeed: 12345,
+        conceptPlan: mockPlan,
+      };
+
+      const payload = buildCreateJobPayload(params);
+      expect(payload.templateId).toBe('product-review');
+      expect(payload.conceptSeed).toBeUndefined();
+      expect(payload.conceptPlan).toBeUndefined();
     });
   });
 
@@ -277,6 +348,144 @@ describe('create-video-logic pure functions', () => {
       });
 
       expect(selected).toBe('');
+    });
+
+    it('findDefaultNonCalendarTemplate skips tshirt-concepts even if marked default and non-placeholder', () => {
+      const withConcept: PromptTemplateSummary[] = [
+        {
+          id: 'tshirt-concepts',
+          version: '1.0.0',
+          title: 'T-Shirt Concept Composer',
+          isPlaceholder: false,
+          source: 'builtin',
+          isDefault: true,
+          createdAt: '2026-11-26',
+          note: null,
+        },
+        ...sampleTemplates,
+      ];
+
+      const defNonCal = findDefaultNonCalendarTemplate(withConcept);
+      expect(defNonCal).not.toBeNull();
+      expect(defNonCal?.id).toBe('product-review');
+      expect(defNonCal?.id).not.toBe('tshirt-concepts');
+    });
+
+    it('findConceptTemplate returns tshirt-concepts when present, null otherwise', () => {
+      expect(findConceptTemplate(sampleTemplates)).toBeNull();
+
+      const conceptTemplate: PromptTemplateSummary = {
+        id: 'tshirt-concepts',
+        version: '1.0.0',
+        title: 'T-Shirt Concept Composer',
+        isPlaceholder: false,
+        source: 'builtin',
+        isDefault: true,
+        createdAt: '2026-11-26',
+        note: null,
+      };
+      expect(findConceptTemplate([...sampleTemplates, conceptTemplate])).toEqual(conceptTemplate);
+    });
+
+    it('Selecting T-shirt picks tshirt-concepts when it is listed; when it is not, today behavior is unchanged', () => {
+      const conceptTemplate: PromptTemplateSummary = {
+        id: 'tshirt-concepts',
+        version: '1.0.0',
+        title: 'T-Shirt Concept Composer',
+        isPlaceholder: false,
+        source: 'builtin',
+        isDefault: true,
+        createdAt: '2026-11-26',
+        note: null,
+      };
+      const withConcept = [...sampleTemplates, conceptTemplate];
+
+      // 1. When tshirt-concepts IS listed: switching to T-shirt selects it
+      const selectedWithConcept = pickTemplateForCategory({
+        prevCategory: hoodieCategory,
+        newCategory: tshirtCategory,
+        currentTemplateKey: defaultNonCalKey,
+        templates: withConcept,
+        defaultNonCalendarKey: defaultNonCalKey,
+      });
+      expect(selectedWithConcept).toBe('tshirt-concepts@@1.0.0');
+
+      // 2. When tshirt-concepts is NOT listed: today's behaviour is unchanged (restores non-calendar default / keeps choice)
+      const selectedWithoutConcept = pickTemplateForCategory({
+        prevCategory: calendarCategory,
+        newCategory: tshirtCategory,
+        currentTemplateKey: 'calendar-review@@v1',
+        templates: sampleTemplates,
+        defaultNonCalendarKey: defaultNonCalKey,
+      });
+      expect(selectedWithoutConcept).toBe('product-review@@v2');
+    });
+
+    it('Switching T-shirt → hoodie restores the non-calendar default', () => {
+      const conceptTemplate: PromptTemplateSummary = {
+        id: 'tshirt-concepts',
+        version: '1.0.0',
+        title: 'T-Shirt Concept Composer',
+        isPlaceholder: false,
+        source: 'builtin',
+        isDefault: true,
+        createdAt: '2026-11-26',
+        note: null,
+      };
+      const withConcept = [...sampleTemplates, conceptTemplate];
+
+      const selected = pickTemplateForCategory({
+        prevCategory: tshirtCategory,
+        newCategory: hoodieCategory,
+        currentTemplateKey: 'tshirt-concepts@@1.0.0',
+        templates: withConcept,
+        defaultNonCalendarKey: defaultNonCalKey,
+      });
+
+      expect(selected).toBe('product-review@@v2');
+    });
+
+    it('A manual tshirt-review choice on a T-shirt is kept', () => {
+      const conceptTemplate: PromptTemplateSummary = {
+        id: 'tshirt-concepts',
+        version: '1.0.0',
+        title: 'T-Shirt Concept Composer',
+        isPlaceholder: false,
+        source: 'builtin',
+        isDefault: true,
+        createdAt: '2026-11-26',
+        note: null,
+      };
+      const tshirtReviewTpl: PromptTemplateSummary = {
+        id: 'tshirt-review',
+        version: 'v3.2',
+        title: 'T-Shirt Held Review',
+        isPlaceholder: false,
+        source: 'builtin',
+        isDefault: false,
+        createdAt: '2026-11-20',
+        note: null,
+      };
+      const withBoth = [...sampleTemplates, conceptTemplate, tshirtReviewTpl];
+
+      // Already on T-shirt, employee picks tshirt-review@@v3.2 manually
+      const manualKey = 'tshirt-review@@v3.2';
+      const selected = pickTemplateForCategory({
+        prevCategory: tshirtCategory,
+        newCategory: tshirtCategory,
+        currentTemplateKey: manualKey,
+        templates: withBoth,
+        defaultNonCalendarKey: defaultNonCalKey,
+      });
+
+      expect(selected).toBe('tshirt-review@@v3.2');
+    });
+
+    it('generateConceptSeed produces a uint32 number', () => {
+      const seed = generateConceptSeed();
+      expect(typeof seed).toBe('number');
+      expect(seed).toBeGreaterThanOrEqual(0);
+      expect(seed).toBeLessThanOrEqual(0xffffffff);
     });
   });
 

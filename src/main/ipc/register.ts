@@ -26,6 +26,7 @@ import { nowIso } from '../domain/ids';
 import { exportDiagnosticsToFile } from '../infra/diagnostics';
 import { cleanupLogs } from '../infra/logging';
 import { cleanupTemp } from '../infra/media';
+import { guardCreateJobConceptInput, guardPreviewConceptInput } from './concept-guard';
 import { registerIpcHandler } from './handler';
 
 export function registerAllIpcHandlers(container: AppContainer): void {
@@ -147,6 +148,7 @@ export function registerAllIpcHandlers(container: AppContainer): void {
         throw new PodError('CONFIG_INVALID', 'Category not found');
       }
       const caps = await container.orchestrator.getCapabilities();
+      const conceptGuard = guardPreviewConceptInput(input, container.isAdmin());
       return container.prompts.render({
         templateId: input.templateId,
         templateVersion: input.templateVersion,
@@ -163,6 +165,7 @@ export function registerAllIpcHandlers(container: AppContainer): void {
         maxChars: container.config.promptMaxChars,
         supportsDuration: caps.supportedDurations.length > 0,
         supportsAspectRatio: caps.supportedAspectRatios.length > 0,
+        ...(conceptGuard.concept ? { concept: conceptGuard.concept } : {}),
       });
     },
   });
@@ -173,7 +176,9 @@ export function registerAllIpcHandlers(container: AppContainer): void {
     logger,
     isDev,
     handler: (input) => {
-      const validated = container.prompts.validatePrompt(input.text, container.config.promptMaxChars);
+      const validated = input.clips
+        ? container.prompts.validateClipPrompts(input.text, input.clips, container.config.promptMaxChars)
+        : container.prompts.validatePrompt(input.text, container.config.promptMaxChars);
       return {
         text: input.text,
         chars: input.text.length,
@@ -215,7 +220,10 @@ export function registerAllIpcHandlers(container: AppContainer): void {
     schema: CreateJobInput,
     logger,
     isDev,
-    handler: (input) => container.orchestrator.createJob(input, container.employeeId),
+    handler: (input) => {
+      const sanitized = guardCreateJobConceptInput(input, container.isAdmin());
+      return container.orchestrator.createJob(sanitized, container.employeeId);
+    },
   });
 
   registerIpcHandler(ipcMain, {

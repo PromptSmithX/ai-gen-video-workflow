@@ -35,13 +35,15 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows).toHaveLength(3);
+      expect(rows).toHaveLength(5);
       expect(rows[0]?.version).toBe(1);
       expect(rows[0]?.name).toBe('initial_schema');
       expect(rows[1]?.version).toBe(2);
       expect(rows[1]?.name).toBe('assets_interior_artwork_role');
       expect(rows[2]?.version).toBe(3);
       expect(rows[2]?.name).toBe('jobs_two_clip_segments');
+      expect(rows[3]?.version).toBe(4);
+      expect(rows[3]?.name).toBe('jobs_creative_plan');
       rawDb.close();
       db1.close();
 
@@ -52,9 +54,11 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows2).toHaveLength(3);
+      expect(rows2).toHaveLength(5);
       expect(rows2[0]?.version).toBe(1);
       expect(rows2[1]?.version).toBe(2);
+      expect(rows2[2]?.version).toBe(3);
+      expect(rows2[3]?.version).toBe(4);
       rawDb2.close();
       db2.close();
     });
@@ -207,7 +211,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(migRows).toHaveLength(3);
+      expect(migRows).toHaveLength(5);
       expect(migRows[1]?.version).toBe(2);
       expect(migRows[1]?.name).toBe('assets_interior_artwork_role');
 
@@ -268,6 +272,108 @@ describe('Database and Repositories', () => {
       const reopenAssets = reopenDb.assets.listByProduct('prod-1');
       expect(reopenAssets).toHaveLength(5); // 4 old + 1 new interior_artwork
       reopenDb.close();
+    });
+
+    it('migrates v3 database to v4: preserves old jobs with creativePlan null, creates idx_jobs_creative_mode, and supports creativePlan', () => {
+      const dbPath = path.join(tmpDir, 'v3_upgrade.db');
+      const rawDb = new DatabaseSync(dbPath);
+      rawDb.exec(`
+        PRAGMA journal_mode = WAL;
+        PRAGMA foreign_keys = ON;
+      `);
+
+      // Run v1, v2, v3
+      MIGRATIONS[0]!.up(rawDb);
+      MIGRATIONS[1]!.up(rawDb);
+      MIGRATIONS[2]!.up(rawDb);
+      rawDb.exec(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at TEXT NOT NULL
+        );
+        INSERT INTO schema_migrations (version, name, applied_at) VALUES
+          (1, 'initial_schema', '${new Date().toISOString()}'),
+          (2, 'assets_interior_artwork_role', '${new Date().toISOString()}'),
+          (3, 'jobs_two_clip_segments', '${new Date().toISOString()}');
+      `);
+
+      // Insert product and job in v3
+      rawDb.exec(`
+        INSERT INTO products (id, sku, category, product_name, created_at, updated_at)
+        VALUES ('prod-v3', 'SKU-V3', 't-shirt', 'Old Shirt', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z');
+
+        INSERT INTO jobs (
+          id, product_id, sku_snapshot, employee_id, provider, source_asset_id,
+          prompt_template_id, prompt_template_version, prompt_sha256, prompt_overridden,
+          state, idempotency_key, attempt, review_status, segment, created_at, updated_at
+        ) VALUES (
+          'job-v3', 'prod-v3', 'SKU-V3', 'emp-1', 'muse', 'asset-source',
+          'tshirt-review', 'v1', 'hash-prompt', 0,
+          'QUEUED', 'key-v3', 0, 'pending', 0, '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z'
+        );
+      `);
+      rawDb.close();
+
+      // Open with openDatabase which runs migration v4
+      const podDb = openDatabase(dbPath);
+
+      // Verify old job row has creativePlan: null
+      const oldJob = podDb.jobs.getById('job-v3');
+      expect(oldJob).not.toBeNull();
+      expect(oldJob?.creativePlan).toBeNull();
+
+      // Verify index idx_jobs_creative_mode exists
+      const postDb = new DatabaseSync(dbPath);
+      const indexRows = postDb.prepare(`
+        SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'jobs'
+      `).all() as Array<{ name: string }>;
+      const indexNames = indexRows.map((r) => r.name);
+      expect(indexNames).toContain('idx_jobs_creative_mode');
+      postDb.close();
+
+      // Verify inserting new job with creativePlan works
+      const plan = {
+        libraryId: 'tshirt-concepts',
+        libraryVersion: '1.0.0',
+        seed: 12345,
+        modeId: 'flat-lay',
+        scriptId: 'smooth-and-point',
+        sceneId: 'studio-table',
+        castId: null,
+        lightingId: 'natural-soft',
+        moodId: 'clean-bright',
+        shotStructure: 'single' as const,
+        forcedMode: false,
+      };
+
+      const newJob = podDb.jobs.insert({
+        id: 'job-v4',
+        productId: 'prod-v3',
+        skuSnapshot: 'SKU-V3',
+        employeeId: 'emp-1',
+        provider: 'muse',
+        sourceAssetId: 'asset-source',
+        promptTemplateId: 'tshirt-concepts',
+        promptTemplateVersion: '1.0.0',
+        promptSha256: 'hash-concept',
+        promptOverridden: false,
+        durationSeconds: 10,
+        aspectRatio: '9:16',
+        idempotencyKey: 'key-v4',
+        regeneratedFromJobId: null,
+        creativePlan: plan,
+      });
+
+      expect(newJob.creativePlan).toEqual(plan);
+      const fetched = podDb.jobs.getById('job-v4');
+      expect(fetched?.creativePlan).toEqual(plan);
+
+      // Verify listRecentCreativePlans returns the plan
+      const recent = podDb.jobs.listRecentCreativePlans('tshirt-concepts', 10);
+      expect(recent).toEqual([plan]);
+
+      podDb.close();
     });
 
     it('works with :memory:', () => {
@@ -505,6 +611,120 @@ describe('Database and Repositories', () => {
       const t = db.jobs.transition(job.id, 'SUBMITTING', { segmentAPath: null });
       expect(t.segment).toBe(1);
       expect(t.segmentAPath).toBeNull();
+    });
+
+    it('migration v5 adds segment_clips_json; segmentClips round-trips through transition and survives reopening the database', () => {
+      const dbPath = path.join(tmpDir, 'segment-clips.db');
+      let fileDb = openDatabase(dbPath);
+      const schemaDb = new DatabaseSync(dbPath);
+      const columns = schemaDb.prepare('PRAGMA table_info(jobs)').all() as Array<{ name: string }>;
+      schemaDb.close();
+      expect(columns.map((column) => column.name)).toContain('segment_clips_json');
+      const product = fileDb.products.upsertBySku({ sku: 'SKU', category: 't-shirt', productName: 'Tee' });
+      const source = fileDb.assets.insert({ productId: product.id, jobId: null, role: 'source_image', path: 'SKU/source.png', mime: 'image/png', bytes: 1, width: 1, height: 1, durationMs: null, sha256: 's' });
+      const job = fileDb.jobs.insert({ ...makeJobInput(), productId: product.id, sourceAssetId: source.id, skuSnapshot: 'SKU' });
+      const segmentClips = [
+        { path: 'SKU/segments/j-1.mp4', providerJobId: 'p1', providerAssetId: 'a1', sha256: 'x'.repeat(64) },
+        { path: 'SKU/segments/j-2.mp4', providerJobId: null, providerAssetId: null, sha256: 'y'.repeat(64) },
+      ];
+      fileDb.jobs.transition(job.id, 'SUBMITTING', { segmentClips, submitIntentAt: new Date().toISOString() });
+      fileDb.close();
+      fileDb = openDatabase(dbPath);
+      expect(fileDb.jobs.getById(job.id)?.segmentClips).toEqual(segmentClips);
+      fileDb.jobs.update(job.id, { segmentClips: [] });
+      const raw = new DatabaseSync(dbPath);
+      expect((raw.prepare('SELECT segment_clips_json FROM jobs WHERE id = ?').get(job.id) as { segment_clips_json: string | null }).segment_clips_json).toBeNull();
+      raw.close();
+      expect(fileDb.jobs.getById(job.id)?.segmentClips).toEqual([]);
+      fileDb.close();
+    });
+
+    it('stores and retrieves creativePlan, and listRecentCreativePlans filters by template and orders newest first', () => {
+      const plan1 = {
+        libraryId: 'tshirt-concepts',
+        libraryVersion: '1.0.0',
+        seed: 101,
+        modeId: 'flat-lay',
+        scriptId: 'smooth-and-point',
+        sceneId: 'studio-table',
+        castId: null,
+        lightingId: 'natural-soft',
+        moodId: 'clean-bright',
+        shotStructure: 'single' as const,
+        forcedMode: false,
+      };
+
+      const plan2 = {
+        libraryId: 'tshirt-concepts',
+        libraryVersion: '1.0.0',
+        seed: 102,
+        modeId: 'held-review',
+        scriptId: 'classic-held',
+        sceneId: 'bedroom',
+        castId: 'female-young',
+        lightingId: 'studio-clean',
+        moodId: 'cheerful',
+        shotStructure: 'single' as const,
+        forcedMode: true,
+      };
+
+      // Job 1 with plan1 (template tshirt-concepts)
+      const j1 = db.jobs.insert({
+        ...makeJobInput(),
+        idempotencyKey: 'plan-key-1',
+        promptTemplateId: 'tshirt-concepts',
+        creativePlan: plan1,
+      });
+      expect(j1.creativePlan).toEqual(plan1);
+
+      // Job 2 without plan
+      db.jobs.insert({
+        ...makeJobInput(),
+        idempotencyKey: 'plan-key-no-plan',
+        promptTemplateId: 'tshirt-concepts',
+        creativePlan: null,
+      });
+
+      // Job 3 with plan but different template
+      db.jobs.insert({
+        ...makeJobInput(),
+        idempotencyKey: 'plan-key-other-template',
+        promptTemplateId: 'other-template',
+        creativePlan: plan1,
+      });
+
+      // Job 4 with plan2 (newer)
+      const j4 = db.jobs.insert({
+        ...makeJobInput(),
+        idempotencyKey: 'plan-key-2',
+        promptTemplateId: 'tshirt-concepts',
+        creativePlan: plan2,
+      });
+      expect(j4.creativePlan).toEqual(plan2);
+
+      // Query listRecentCreativePlans
+      const list = db.jobs.listRecentCreativePlans('tshirt-concepts', 10);
+      expect(list).toHaveLength(2);
+      expect(list[0]).toEqual(plan2); // newest first
+      expect(list[1]).toEqual(plan1);
+
+      // Limit works
+      const limited = db.jobs.listRecentCreativePlans('tshirt-concepts', 1);
+      expect(limited).toHaveLength(1);
+      expect(limited[0]).toEqual(plan2);
+
+      // Corrupt row in DB is skipped safely and mapRow does not throw
+      const rawDb = (db.jobs as unknown as { db: DatabaseSync }).db;
+      rawDb.prepare(`
+        UPDATE jobs SET creative_plan_json = 'INVALID_JSON{' WHERE id = ?
+      `).run(j1.id);
+
+      const fetchedCorrupt = db.jobs.getById(j1.id);
+      expect(fetchedCorrupt?.creativePlan).toBeNull();
+
+      const listAfterCorrupt = db.jobs.listRecentCreativePlans('tshirt-concepts', 10);
+      expect(listAfterCorrupt).toHaveLength(1);
+      expect(listAfterCorrupt[0]).toEqual(plan2);
     });
   });
 

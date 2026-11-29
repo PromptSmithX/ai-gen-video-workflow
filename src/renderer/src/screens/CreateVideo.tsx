@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, type DragEvent, type ChangeEv
 import type { Category } from '@shared/domain';
 import type { AspectRatio } from '@shared/provider';
 import type { PromptTemplateSummary, RenderedPrompt } from '@shared/prompt';
-import type { ProviderStatus, StagedImage } from '@shared/ipc';
+import type { ProviderStatus, StagedImage, PromptPreviewInput } from '@shared/ipc';
 import { normalizeSku } from '@shared/domain';
 import { getApi } from '../api';
 import { en } from '../i18n/en';
@@ -10,15 +10,19 @@ import {
   makeTemplateKey,
   findCalendarTemplate,
   findDefaultNonCalendarTemplate,
+  findConceptTemplate,
+  generateConceptSeed,
   pickTemplateForCategory,
   aspectWarning,
   isGenerateEnabled,
   buildCreateJobPayload,
 } from './create-video-logic';
+import { isConceptCategory, isConceptTemplateId, type CreativePlan, type ConceptView } from '@shared/concepts';
 
 export { makeTemplateKey } from './create-video-logic';
 
 interface CreateVideoProps {
+  isAdmin?: boolean;
   providerStatus: ProviderStatus | null;
   onJobCreated: (jobId: string) => void;
 }
@@ -29,7 +33,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps): React.JSX.Element {
+export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: CreateVideoProps): React.JSX.Element {
   // Front cover image
   const [stagedImage, setStagedImage] = useState<StagedImage | null>(null);
   // Interior artwork (Calendar only)
@@ -44,6 +48,12 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
   const [defaultNonCalendarTemplateKey, setDefaultNonCalendarTemplateKey] = useState('');
   const [duration, setDuration] = useState<number | undefined>(undefined);
   const [aspectRatio, setAspectRatio] = useState<string | undefined>(undefined);
+
+  // Concept template state
+  const [conceptSeed, setConceptSeed] = useState<number>(() => generateConceptSeed());
+  const [conceptModeId, setConceptModeId] = useState<string>('auto');
+  const [lastConceptPlan, setLastConceptPlan] = useState<CreativePlan | null>(null);
+  const [lastConceptView, setLastConceptView] = useState<ConceptView | null>(null);
 
   // Prompt preview & override
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
@@ -114,6 +124,9 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
           } else {
             setSelectedTemplateKey('');
           }
+        } else if (firstCat && isConceptCategory(firstCat.id) && findConceptTemplate(tplRes.data)) {
+          const conceptTpl = findConceptTemplate(tplRes.data)!;
+          setSelectedTemplateKey(makeTemplateKey(conceptTpl));
         } else if (defNonCalKey) {
           setSelectedTemplateKey(defNonCalKey);
         }
@@ -133,6 +146,8 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
 
   // Selected template derived from key
   const selectedTemplate = templates.find((t) => makeTemplateKey(t) === selectedTemplateKey);
+  const isConcept = selectedTemplate ? isConceptTemplateId(selectedTemplate.id) : false;
+  const conceptView = renderedPrompt?.concept ?? lastConceptView;
 
   // Check if current prompt override was edited against a different SKU, category, or template
   const currentEffectiveSku = normalizedSku || rawSku.trim();
@@ -150,7 +165,7 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
       if (isEditingPrompt) {
         // Validate manual override
         try {
-          const res = await api.prompts.validate({ text: promptOverride });
+          const res = await api.prompts.validate({ text: promptOverride, ...(lastConceptPlan?.montage ? { clips: lastConceptPlan.montage.clips.length } : {}) });
           if (res.ok) {
             setRenderedPrompt(res.data);
             setPreviewError(null);
@@ -164,7 +179,8 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
         // Render from template if template & category are selected
         if (!selectedTemplate || !selectedCategoryId) return;
         try {
-          const res = await api.prompts.preview({
+          const isConceptTpl = isConceptTemplateId(selectedTemplate.id);
+          const previewInput: PromptPreviewInput = {
             templateId: selectedTemplate.id,
             templateVersion: selectedTemplate.version,
             sku: normalizedSku || (rawSku.trim() || 'SKU-PREVIEW'),
@@ -173,10 +189,21 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
             fileName: stagedImage?.fileName,
             durationSeconds: effectiveDuration,
             aspectRatio: effectiveAspectRatio as AspectRatio | undefined,
-          });
+          };
+          if (isConceptTpl) {
+            previewInput.conceptSeed = conceptSeed;
+            if (isAdmin && conceptModeId !== 'auto') {
+              previewInput.conceptModeId = conceptModeId;
+            }
+          }
+          const res = await api.prompts.preview(previewInput);
           if (res.ok) {
             setRenderedPrompt(res.data);
             setPromptOverride(res.data.text);
+            if (res.data.concept) {
+              setLastConceptPlan(res.data.concept.plan);
+              setLastConceptView(res.data.concept);
+            }
             setPreviewError(null);
           } else {
             setPreviewError(res.error.message);
@@ -199,6 +226,9 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
     stagedImage?.fileName,
     effectiveDuration,
     effectiveAspectRatio,
+    conceptSeed,
+    conceptModeId,
+    isAdmin,
   ]);
 
   // Image drag & drop and browse for Front Cover (or single image)
@@ -218,6 +248,7 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
       const res = await api.images.stageFile(file);
       if (res.ok) {
         setStagedImage(res.data);
+        setConceptSeed(generateConceptSeed());
       } else {
         setImageError(res.error.message);
       }
@@ -248,6 +279,7 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
       .then((res) => {
         if (res.ok && res.data) {
           setStagedImage(res.data);
+          setConceptSeed(generateConceptSeed());
         } else if (!res.ok) {
           setImageError(res.error.message);
         }
@@ -433,6 +465,8 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
       promptOverride: isEditingPrompt ? promptOverride : undefined,
       durationSeconds: effectiveDuration,
       aspectRatio: effectiveAspectRatio as AspectRatio | undefined,
+      conceptSeed,
+      conceptPlan: lastConceptPlan,
     });
 
     try {
@@ -444,6 +478,9 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
         clientRequestIdRef.current = crypto.randomUUID();
         isSubmittingRef.current = false;
         setIsSubmitting(false);
+        setConceptSeed(generateConceptSeed());
+        setLastConceptPlan(null);
+        setLastConceptView(null);
         onJobCreated(res.data.job.id);
       } else {
         // KEEP the same id after a failed create for safe idempotent retry
@@ -470,6 +507,8 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
     promptOverride,
     effectiveDuration,
     effectiveAspectRatio,
+    conceptSeed,
+    lastConceptPlan,
     onJobCreated,
   ]);
 
@@ -872,6 +911,130 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
 
         {/* Right Column: Prompt preview, checklist & Generate button */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          {isConcept && (
+            <div className="card concept-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>{en.create.concept.title}</h3>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => setConceptSeed(generateConceptSeed())}
+                >
+                  {en.create.concept.newConcept}
+                </button>
+              </div>
+
+              {isEditingPrompt && (
+                <div className="info-text" style={{ fontStyle: 'italic', margin: 0 }}>
+                  {en.create.concept.editedNotice}
+                </div>
+              )}
+
+              {conceptView && (
+                <>
+                  <div style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-main)' }}>
+                    {conceptView.summary}
+                  </div>
+
+                  {conceptView.labels && (
+                    <div
+                      className="concept-labels"
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                        gap: '0.4rem',
+                        fontSize: '0.8125rem',
+                        backgroundColor: 'var(--bg-subtle)',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: 'var(--radius-md)',
+                      }}
+                    >
+                      {conceptView.labels.clips?.map((clip, index) => (
+                        <div key={`${clip.mode}-${index}`}>
+                          <strong>{en.create.concept.labels.clip.replace('{number}', String(index + 1))}:</strong>{' '}
+                          {clip.mode} — {clip.scene ?? '—'}
+                        </div>
+                      ))}
+                      {conceptView.labels.mode && (
+                        <div>
+                          <strong>{en.create.concept.labels.mode}:</strong> {conceptView.labels.mode}
+                        </div>
+                      )}
+                      {conceptView.labels.shots && <div><strong>{en.create.concept.labels.shots}:</strong> {conceptView.labels.shots}</div>}
+                      {conceptView.labels.script && (
+                        <div>
+                          <strong>{en.create.concept.labels.script}:</strong> {conceptView.labels.script}
+                        </div>
+                      )}
+                      {conceptView.labels.scene && (
+                        <div><strong>{en.create.concept.labels.scene}:</strong> {conceptView.labels.scene}{conceptView.labels.extraScenes?.length ? ` → ${conceptView.labels.extraScenes.join(' → ')}` : ''}</div>
+                      )}
+                      {conceptView.labels.cast && (
+                        <div>
+                          <strong>{en.create.concept.labels.cast}:</strong> {conceptView.labels.cast}
+                        </div>
+                      )}
+                      {conceptView.labels.lighting && (
+                        <div>
+                          <strong>{en.create.concept.labels.lighting}:</strong> {conceptView.labels.lighting}
+                        </div>
+                      )}
+                      {conceptView.labels.mood && (
+                        <div>
+                          <strong>{en.create.concept.labels.mood}:</strong> {conceptView.labels.mood}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {conceptView.checks && (
+                    <details className="concept-checks-details" style={{ fontSize: '0.8125rem' }}>
+                      <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        {en.create.concept.checksSummary}
+                      </summary>
+                      <div style={{ marginTop: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        {conceptView.checks.checks.map((chk) => (
+                          <div
+                            key={chk.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              color: chk.passed ? 'inherit' : 'var(--danger)',
+                            }}
+                          >
+                            <span>{chk.passed ? '✓' : '✗'}</span>
+                            <span style={{ fontWeight: chk.passed ? 400 : 600 }}>{chk.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </>
+              )}
+
+              {isAdmin && selectedTemplate?.conceptModes && selectedTemplate.conceptModes.length > 0 && (
+                <div className="form-group" style={{ marginTop: '0.25rem', marginBottom: 0 }}>
+                  <label htmlFor="concept-mode-select">{en.create.concept.modeLabel}</label>
+                  <select
+                    id="concept-mode-select"
+                    value={conceptModeId}
+                    onChange={(e) => setConceptModeId(e.target.value)}
+                  >
+                    <option value="auto">{en.create.concept.modeAuto}</option>
+                    {selectedTemplate.conceptModes.map((m) => (
+                      <option key={m.id} value={m.id} disabled={!m.available}>
+                        {en.create.concept.modeOption
+                          .replace('{label}', m.label)
+                          .replace('{weight}', String(m.weight))}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="card prompt-preview-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -962,12 +1125,19 @@ export function CreateVideo({ providerStatus, onJobCreated }: CreateVideoProps):
                   style={{
                     fontSize: '0.8125rem',
                     fontWeight: 600,
-                    color: renderedPrompt.chars > renderedPrompt.maxChars ? 'var(--danger)' : 'var(--text-muted)',
+                    color: renderedPrompt.concept?.clipChars?.some((chars) => chars > renderedPrompt.maxChars) || renderedPrompt.chars > renderedPrompt.maxChars ? 'var(--danger)' : 'var(--text-muted)',
                   }}
                 >
-                  {en.create.promptPreview.charCount
-                    .replace('{current}', String(renderedPrompt.chars))
-                    .replace('{max}', String(renderedPrompt.maxChars))}
+                  {renderedPrompt.concept?.clipChars
+                    ? renderedPrompt.concept.clipChars
+                        .map((chars, index) =>
+                          en.queue.montage.clipPrompt
+                            .replace('{number}', String(index + 1))
+                            .replace('{chars}', String(chars))
+                            .replace('{max}', String(renderedPrompt.maxChars)),
+                        )
+                        .join(' · ')
+                    : en.create.promptPreview.charCount.replace('{current}', String(renderedPrompt.chars)).replace('{max}', String(renderedPrompt.maxChars))}
                 </span>
               </div>
             )}

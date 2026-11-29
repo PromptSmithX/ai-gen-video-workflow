@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { safeStorage } from 'electron';
+import { CONCEPT_TEMPLATE_ID } from '@shared/concepts';
 import type { AdminSettings, AppConfig, BundledResources } from '@shared/config';
 import type { DiagnosticsPreview, PlatformCompatibility, ProviderStatus } from '@shared/ipc';
 import type { MuseProvider, ProviderCapabilities } from '@shared/provider';
-import type { Logger, MediaLibrary, PodDatabase, PromptService, SecretStore, CalendarArtworkCompositor } from '@shared/services';
+import type { Logger, MediaLibrary, PodDatabase, SecretStore, CalendarArtworkCompositor } from '@shared/services';
 import { nowIso } from '../domain/ids';
 import { isAdmin, loadConfig, readEffectiveEnv } from '../infra/config';
 import { openDatabase } from '../infra/db';
@@ -16,7 +17,7 @@ import { createMediaLibrary } from '../infra/media';
 import { createElectronBoardRenderer, createElectronImageEncoder } from '../infra/media/electron-image-encoder';
 import { createFfmpegStitcher, createUnavailableStitcher, type VideoStitcher } from '../infra/media/stitch';
 import { createCalendarCompositor } from '../infra/compositor';
-import { createPromptService } from '../prompts';
+import { createPromptService, type PromptServiceInstance } from '../prompts';
 import { createMuseProvider } from '../providers/muse';
 import { createSecretStore, getBridgeApiKey, type SafeStorageLike } from '../infra/secrets';
 import { Muse4aiSupervisor } from '../infra/muse4ai/supervisor';
@@ -68,7 +69,7 @@ export class AppContainer {
   readonly logger: Logger & { flush(): Promise<void> };
   readonly secretStore: SecretStore;
   readonly media: MediaLibrary;
-  readonly prompts: PromptService;
+  readonly prompts: PromptServiceInstance;
   readonly imageStaging: ImageStagingService;
   readonly compositor: CalendarArtworkCompositor & { dispose?(): void };
   provider: MuseProvider;
@@ -158,7 +159,13 @@ export class AppContainer {
       builtinDir,
       adminDir: adminPromptsDir,
       companyMasterPath: this.config.promptMasterPath,
+      conceptHistory: () => this.db.jobs.listRecentCreativePlans(CONCEPT_TEMPLATE_ID, 200),
     });
+    this.prompts.setConceptWeights(adminSettings.conceptWeights ?? null);
+    this.prompts.setConceptMultiShotShare(adminSettings.conceptMultiShotShare ?? null);
+    if (this.prompts.conceptLibraryWarning) {
+      this.logger.warn('concept_library_warning', { message: this.prompts.conceptLibraryWarning });
+    }
 
     // 8. Muse Provider
     this.provider = createMuseProvider({
@@ -266,6 +273,8 @@ export class AppContainer {
       adminUsers: stored.adminUsers ?? this.config.adminUsers,
       defaultTemplateId: stored.defaultTemplateId ?? null,
       defaultTemplateVersion: stored.defaultTemplateVersion ?? null,
+      conceptWeights: stored.conceptWeights ?? null,
+      conceptMultiShotShare: stored.conceptMultiShotShare ?? null,
     };
   }
 
@@ -280,6 +289,8 @@ export class AppContainer {
       adminUsers: input.adminUsers ?? current.adminUsers ?? this.config.adminUsers,
       defaultTemplateId: input.defaultTemplateId !== undefined ? input.defaultTemplateId : current.defaultTemplateId ?? null,
       defaultTemplateVersion: input.defaultTemplateVersion !== undefined ? input.defaultTemplateVersion : current.defaultTemplateVersion ?? null,
+      conceptWeights: input.conceptWeights !== undefined ? input.conceptWeights : current.conceptWeights ?? null,
+      conceptMultiShotShare: input.conceptMultiShotShare !== undefined ? input.conceptMultiShotShare : current.conceptMultiShotShare ?? null,
     };
 
     this.db.settings.set('admin_settings', updated);
@@ -313,6 +324,9 @@ export class AppContainer {
         // ignore if template not found
       }
     }
+
+    this.prompts.setConceptWeights(updated.conceptWeights ?? null);
+    this.prompts.setConceptMultiShotShare(updated.conceptMultiShotShare ?? null);
 
     return updated;
   }

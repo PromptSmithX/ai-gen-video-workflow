@@ -4,12 +4,19 @@
  * The renderer never receives absolute file paths, tokens, cookies or prompt digests of other users.
  */
 import { z } from 'zod';
+import {
+  ConceptIdSchema,
+  ConceptSeedSchema,
+  ConceptWeightsSchema,
+  CreativePlanSchema,
+  type ConceptDescription,
+} from './concepts';
 import type { AdminSettings, ProviderMode } from './config';
 import type { Category, ImageInfo, Job, ReviewStatus } from './domain';
 import type { IpcResult } from './errors';
 import type { JobState } from './job-state';
 import type { AspectRatio, ProviderCapabilities, ProviderConnectionState } from './provider';
-import { PROMPT_TEXT_MAX_CHARS, type PromptTemplate, type PromptTemplateSummary, type RenderedPrompt } from './prompt';
+import { MONTAGE_PROMPT_MAX_CHARS, PROMPT_TEXT_MAX_CHARS, type PromptTemplate, type PromptTemplateSummary, type RenderedPrompt } from './prompt';
 import { ASPECT_RATIOS } from './provider';
 
 export { IPC, MEDIA_PROTOCOL, type IpcChannel } from './ipc-channels';
@@ -78,6 +85,8 @@ export interface JobView {
   videoAssetId: string | null;
   /** Calendar jobs only: pod-media://asset/<id> of the job's interior_artwork asset; null otherwise. */
   interiorArtworkUrl?: string | null;
+  /** Concept-template jobs only: summary + labels of `job.creativePlan`; null/absent otherwise. */
+  concept?: ConceptDescription | null;
   elapsedMs: number;
   /** Only when the provider genuinely reports it. */
   progress: number | null;
@@ -105,6 +114,12 @@ export const PromptPreviewInput = z.object({
   reviewStyle: z.string().trim().max(200).optional(),
   durationSeconds: z.number().int().positive().max(600).optional(),
   aspectRatio: z.enum(ASPECT_RATIOS).optional(),
+  /** Concept template: planner seed, kept stable while the employee types (a new one = "New concept"). */
+  conceptSeed: ConceptSeedSchema.optional(),
+  /** Concept template, admins only (main ignores it for anyone else): force one mode for testing. */
+  conceptModeId: ConceptIdSchema.optional(),
+  /** Concept template: `RenderedPrompt.concept.plan` of the last preview; main recomposes exactly this plan. */
+  conceptPlan: CreativePlanSchema.optional(),
 });
 export type PromptPreviewInput = z.infer<typeof PromptPreviewInput>;
 
@@ -120,7 +135,7 @@ export const CreateJobInput = PromptPreviewInput.extend({
   interiorArtworkToken: z.string().min(1).max(100).optional(),
   templateVersion: z.string().min(1).max(50),
   /** Employee-edited prompt; validated by main. Omit = rendered template. */
-  promptOverride: z.string().max(PROMPT_TEXT_MAX_CHARS).optional(),
+  promptOverride: z.string().max(MONTAGE_PROMPT_MAX_CHARS).optional(),
 });
 export type CreateJobInput = z.infer<typeof CreateJobInput>;
 
@@ -156,7 +171,7 @@ export const SaveTemplateVersionInput = z.object({
   note: z.string().max(500).optional(),
 });
 export const SetDefaultTemplateInput = z.object({ id: z.string().min(1).max(100), version: z.string().min(1).max(50) });
-export const ValidatePromptInput = z.object({ text: z.string().max(PROMPT_TEXT_MAX_CHARS) });
+export const ValidatePromptInput = z.object({ text: z.string().max(MONTAGE_PROMPT_MAX_CHARS), clips: z.number().int().min(2).max(4).optional() });
 
 export const CategorySchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
@@ -174,6 +189,9 @@ export const UpdateSettingsInput = z
     adminUsers: z.array(z.string().min(1).max(200)).max(100),
     defaultTemplateId: z.string().max(100).nullable(),
     defaultTemplateVersion: z.string().max(50).nullable(),
+    /** Concept mode weight overrides (mode id → 0..1000, 0 = disabled); null = library weights. */
+    conceptWeights: ConceptWeightsSchema.nullable(),
+    conceptMultiShotShare: z.number().int().min(0).max(100).nullable().optional(),
   })
   .partial();
 export const SetApiKeyInput = z.object({ apiKey: z.string().min(1).max(1024) });

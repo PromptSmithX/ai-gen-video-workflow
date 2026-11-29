@@ -2,6 +2,7 @@
  * Main-process module contracts. Type-only: implemented by the infra/prompt/provider modules and consumed by
  * the job orchestrator + IPC layer. Changing these requires the lead's approval.
  */
+import type { ConceptDescription, ConceptWeights, CreativePlan } from './concepts';
 import type { AppConfig } from './config';
 import type { Asset, ImageInfo, Job, Product, ReviewStatus } from './domain';
 import type { ErrorCode } from './errors';
@@ -44,6 +45,7 @@ export type NewJob = Omit<
   | 'state'
   | 'segment'
   | 'segmentAPath'
+    | 'segmentClips'
 > & { state?: JobState };
 
 export type JobPatch = Partial<
@@ -61,6 +63,7 @@ export type JobPatch = Partial<
     | 'reviewStatus'
     | 'segment'
     | 'segmentAPath'
+    | 'segmentClips'
   >
 >;
 
@@ -94,6 +97,11 @@ export interface JobRepository {
   transition(id: string, to: JobState, patch?: JobPatch): Job;
   /** Updates non-state fields only. */
   update(id: string, patch: JobPatch): Job;
+  /**
+   * Creative plans of the most recent jobs made with prompt template `templateId`, newest first, at most `limit`.
+   * Jobs without a stored plan are skipped. Feeds the concept planner's anti-repeat.
+   */
+  listRecentCreativePlans(templateId: string, limit: number): CreativePlan[];
 }
 
 export interface AssetRepository {
@@ -168,8 +176,21 @@ export interface MediaLibrary {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Prompts (src/main/prompts) — factory:
-//   `createPromptService(opts: { builtinDir: string; adminDir: string; companyMasterPath: string | null }): PromptService`
+//   `createPromptService(opts: { builtinDir: string; adminDir: string; companyMasterPath: string | null;
+//                                conceptLibraryDir?: string | null; conceptHistory?: () => CreativePlan[] }): PromptService`
+//   conceptLibraryDir: undefined = auto (<builtinDir>/company/concepts/tshirt, else <builtinDir>/concepts/tshirt),
+//   null = no concept library, string = that dir. conceptHistory: recent plans (newest first) for anti-repeat.
 // ---------------------------------------------------------------------------------------------------------------
+
+/** Concept-template render options (`RenderArgs.concept`). */
+export interface ConceptRenderOptions {
+  /** Planner seed (uint32). Omitted → main draws one. Ignored when `plan` is given. */
+  seed?: number;
+  /** A plan returned by an earlier render (preview): validated and recomposed exactly, never re-planned. */
+  plan?: CreativePlan;
+  /** Admin testing only: force this mode. The IPC layer drops it for non-admins. */
+  forceModeId?: string;
+}
 
 export interface RenderArgs {
   templateId: string;
@@ -181,6 +202,8 @@ export interface RenderArgs {
   maxChars: number;
   supportsDuration: boolean;
   supportsAspectRatio: boolean;
+  /** Concept template (`tshirt-concepts`) only; ignored for every other template. */
+  concept?: ConceptRenderOptions;
 }
 
 export interface PromptService {
@@ -190,9 +213,15 @@ export interface PromptService {
   render(args: RenderArgs): RenderedPrompt;
   /** Validates an employee-edited prompt override. */
   validatePrompt(text: string, maxChars: number): { quality: QualityReport; errors: string[] };
-  /** Admin: saves a NEW version (never overwrites). */
+  validateClipPrompts(text: string, clips: number, maxChars: number): RenderedPrompt;
+  /** Admin: saves a NEW version (never overwrites). Refused for the concept template (edited as library files). */
   saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary;
   setDefault(id: string, version: string): void;
+  /** Admin weight overrides for concept modes (mode id → weight, 0 = disabled); null = library weights. */
+  setConceptWeights(weights: ConceptWeights | null): void;
+  setConceptMultiShotShare(share: number | null): void;
+  /** Summary + labels of a stored plan (Queue / Library); null when no concept library with that id is loaded. */
+  describeConcept(plan: CreativePlan): ConceptDescription | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

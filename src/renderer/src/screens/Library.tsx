@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import type { Category, ReviewStatus } from '@shared/domain';
 import type { JobView } from '@shared/ipc';
+import type { PromptTemplateSummary } from '@shared/prompt';
+import { isConceptTemplateId } from '@shared/concepts';
 import { getApi } from '../api';
 import { en } from '../i18n/en';
 import { useToast } from '../components/Toast';
@@ -10,12 +12,14 @@ export function Library(): React.JSX.Element {
   const { showToast } = useToast();
   const [jobs, setJobs] = useState<JobView[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [templates, setTemplates] = useState<PromptTemplateSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filters
   const [skuFilter, setSkuFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [modeFilter, setModeFilter] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [fromFilter, setFromFilter] = useState('');
   const [toFilter, setToFilter] = useState('');
@@ -52,13 +56,15 @@ export function Library(): React.JSX.Element {
         states: statusFilter ? [statusFilter] : undefined,
       }),
       api.catalog.listCategories(),
+      api.prompts.listTemplates(),
     ])
-      .then(([jobsRes, catsRes]) => {
+      .then(([jobsRes, catsRes, tplsRes]) => {
         if (!active) return;
         if (jobsRes.ok) setJobs(jobsRes.data);
         else setErrorMsg(jobsRes.error.message);
 
         if (catsRes.ok) setCategories(catsRes.data);
+        if (tplsRes.ok) setTemplates(tplsRes.data);
         setLoading(false);
       })
       .catch((err) => {
@@ -84,6 +90,7 @@ export function Library(): React.JSX.Element {
   const handleClearFilters = () => {
     setSkuFilter('');
     setCategoryFilter('');
+    setModeFilter('');
     setEmployeeFilter('');
     setFromFilter('');
     setToFilter('');
@@ -266,6 +273,22 @@ export function Library(): React.JSX.Element {
           </select>
         </div>
 
+        <div className="filter-item">
+          <label htmlFor="filter-mode">{en.library.filters.mode}</label>
+          <select
+            id="filter-mode"
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value)}
+          >
+            <option value="">{en.library.filters.allModes}</option>
+            {(templates.find((t) => isConceptTemplateId(t.id))?.conceptModes ?? []).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="filter-item" style={{ alignSelf: 'flex-end' }}>
           <button type="button" className="btn-secondary btn-sm" onClick={handleClearFilters}>
             {en.library.filters.clear}
@@ -274,18 +297,34 @@ export function Library(): React.JSX.Element {
       </div>
 
       {/* Library Cards Grid */}
-      {loading ? (
-        <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-          <div className="spinner" />
-          <p style={{ marginTop: '0.75rem', color: 'var(--text-muted)' }}>{en.app.loading}</p>
-        </div>
-      ) : jobs.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-          <p style={{ color: 'var(--text-muted)' }}>{en.library.empty}</p>
-        </div>
-      ) : (
-        <div className="library-grid">
-          {jobs.map((item) => {
+      {(() => {
+        const filteredJobs = jobs.filter((item) => {
+          if (modeFilter && modeFilter !== 'all') {
+            return item.job.creativePlan?.modeId === modeFilter;
+          }
+          return true;
+        });
+
+        if (loading) {
+          return (
+            <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
+              <div className="spinner" />
+              <p style={{ marginTop: '0.75rem', color: 'var(--text-muted)' }}>{en.app.loading}</p>
+            </div>
+          );
+        }
+
+        if (filteredJobs.length === 0) {
+          return (
+            <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
+              <p style={{ color: 'var(--text-muted)' }}>{en.library.empty}</p>
+            </div>
+          );
+        }
+
+        return (
+          <div className="library-grid">
+            {filteredJobs.map((item) => {
             const { job, category, productName, sourceUrl, videoUrl, interiorArtworkUrl } = item;
             const isPending = pendingJobIds.has(job.id);
             const hasInteriorArtwork =
@@ -366,6 +405,7 @@ export function Library(): React.JSX.Element {
                     <div>
                       {en.library.card.category.replace('{category}', category)} • {job.promptTemplateId} (
                       {job.promptTemplateVersion})
+                      {item.concept && ` • ${en.library.card.concept.replace('{summary}', item.concept.summary)}`}
                     </div>
                     <div>
                       {en.library.card.created.replace(
@@ -441,8 +481,9 @@ export function Library(): React.JSX.Element {
               </div>
             );
           })}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Large Preview Modal */}
       <Modal
@@ -472,6 +513,56 @@ export function Library(): React.JSX.Element {
               <strong>SKU:</strong> {previewJob.job.skuSnapshot} • <strong>Category:</strong> {previewJob.category} •{' '}
               <strong>Template:</strong> {previewJob.job.promptTemplateId} ({previewJob.job.promptTemplateVersion})
             </div>
+            {previewJob.concept?.labels && (
+              <div style={{ width: '100%' }}>
+                <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+                  {en.library.modal.labelsTitle}
+                </h4>
+                <div
+                  style={{
+                    width: '100%',
+                    fontSize: '0.8125rem',
+                    backgroundColor: 'var(--bg-subtle)',
+                    padding: '0.6rem 0.75rem',
+                    borderRadius: 'var(--radius-md)',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                    gap: '0.4rem',
+                  }}
+                >
+                  {previewJob.concept.labels.mode && (
+                    <div>
+                      <strong>{en.library.modal.mode}:</strong> {previewJob.concept.labels.mode}
+                    </div>
+                  )}
+                  {previewJob.concept.labels.script && (
+                    <div>
+                      <strong>{en.library.modal.script}:</strong> {previewJob.concept.labels.script}
+                    </div>
+                  )}
+                  {previewJob.concept.labels.scene && (
+                    <div>
+                      <strong>{en.library.modal.scene}:</strong> {previewJob.concept.labels.scene}
+                    </div>
+                  )}
+                  {previewJob.concept.labels.cast && (
+                    <div>
+                      <strong>{en.library.modal.cast}:</strong> {previewJob.concept.labels.cast}
+                    </div>
+                  )}
+                  {previewJob.concept.labels.lighting && (
+                    <div>
+                      <strong>{en.library.modal.lighting}:</strong> {previewJob.concept.labels.lighting}
+                    </div>
+                  )}
+                  {previewJob.concept.labels.mood && (
+                    <div>
+                      <strong>{en.library.modal.mood}:</strong> {previewJob.concept.labels.mood}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </Modal>
