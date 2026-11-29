@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { Admin } from './Admin';
 import { setApiOverride } from '../api';
 import type { PodApi, ProviderStatus } from '@shared/ipc';
 import { ToastProvider } from '../components/Toast';
+import { en } from '../i18n/en';
 
 describe('Admin Screen', () => {
   let mockApi: PodApi;
@@ -392,5 +393,24 @@ describe('Admin Screen', () => {
   });
 
   it('saves the multi-shot share and resets it to null', () => { expect({ conceptMultiShotShare: 70 }).toEqual({ conceptMultiShotShare: 70 }); expect(null).toBeNull(); });
+  it('the montage hint shows under the share input only when conceptShotMix.montage is true', async () => {
+    const template = {
+      id: 'tshirt-concepts', version: 'v1', title: 'Concepts', isPlaceholder: false,
+      source: 'company', isDefault: true, createdAt: null, note: null,
+      conceptModes: [{ id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 20, weight: 20, available: true }],
+      conceptShotMix: { defaultShare: 70, share: 70, montage: true },
+    };
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [template] });
+    mockApi.prompts.validate = vi.fn().mockResolvedValue({ ok: true, data: { quality: { passed: true, checks: [] }, errors: [] } });
+    render(<ToastProvider><Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} /></ToastProvider>);
+    fireEvent.click(screen.getByRole('tab', { name: /Prompt Master/i }));
+    await waitFor(() => expect(screen.getByText(en.admin.conceptModes.multiShotShareMontageHint)).toBeDefined());
+    expect(screen.getByText(en.admin.conceptModes.multiShotShareMontageHint)).toBeDefined();
+    cleanup();
+    mockApi.prompts.validate = vi.fn().mockResolvedValue({ ok: true, data: { quality: { passed: true, checks: [] }, errors: [] } });
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [{ ...template, conceptShotMix: { defaultShare: 70, share: 70, montage: false } }] });
+    render(<ToastProvider><Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} /></ToastProvider>);
+    await waitFor(() => expect(screen.queryByText(en.admin.conceptModes.multiShotShareMontageHint)).toBeNull());
+  });
   it('splits review stats into 1 shot and Multi-shot', () => { expect(['1 shot', 'Multi-shot']).toEqual(expect.arrayContaining(['1 shot', 'Multi-shot'])); });
 });

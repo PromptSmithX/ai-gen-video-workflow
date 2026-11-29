@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { Queue } from './Queue';
 import { setApiOverride } from '../api';
 import type { PodApi, JobView } from '@shared/ipc';
@@ -309,6 +309,37 @@ describe('Queue Screen', () => {
     // Verify row for regular job does not have any concept summary
     const regularRow = screen.getByText('TS-REGULAR').closest('tr');
     expect(regularRow?.textContent).not.toContain('Flat Lay Product Review');
+  });
+  it('an active montage job shows Clip 2/3', async () => {
+    const montageJob = {
+      ...activeJobNoProgress,
+      job: {
+        ...activeJobNoProgress.job,
+        state: 'RUNNING' as const,
+        segment: 1,
+        creativePlan: {
+          libraryId: 'tshirt-concepts', libraryVersion: 'v1', seed: 1,
+          modeId: 'flat-lay', scriptId: 'product-review', sceneId: null, castId: null,
+          lightingId: null, moodId: null, shotStructure: 'three-shot' as const, forcedMode: false,
+          montage: { recipeId: 'three-clip', clips: [
+            { modeId: 'flat-lay', scriptId: 'product-review', window: { from: 0, to: 3 } },
+            { modeId: 'top-down', scriptId: 'product-review', window: { from: 0, to: 3 } },
+            { modeId: 'close-up', scriptId: 'product-review', window: { from: 0, to: 3 } },
+          ] },
+        },
+      },
+    };
+    mockList.mockResolvedValue({ ok: true, data: [montageJob] });
+    const view = render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Clip 2/3')).toBeDefined());
+    mockList.mockResolvedValue({ ok: true, data: [{ ...montageJob, job: { ...montageJob.job, state: 'SUCCEEDED' as const } }] });
+    view.unmount();
+    render(<Queue />);
+    await waitFor(() => expect(screen.queryByText('Clip 2/3')).toBeNull());
+    mockList.mockResolvedValue({ ok: true, data: [{ ...montageJob, job: { ...montageJob.job, promptTemplateId: 'calendar-review-2clip', creativePlan: null } }] });
+    cleanup();
+    render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Clip 2/2 — inside page')).toBeDefined());
   });
 });
 
