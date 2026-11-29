@@ -775,7 +775,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         }
 
         // 7. When the checks still fail, also append CONCEPT_CHECK_FAILED: <failed ids> to errors.
-        if (!checkReport.passed) {
+        if (!checkReport.passed && !rendered.errors.some((error) => error.startsWith('CONCEPT_CHECK_FAILED:'))) {
           const failedIds = checkReport.checks
             .filter((c) => !c.passed)
             .map((c) => c.id)
