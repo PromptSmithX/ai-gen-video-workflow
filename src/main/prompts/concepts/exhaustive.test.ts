@@ -215,11 +215,22 @@ describe('concepts exhaustive test', () => {
       expect(res.quality.passed).toBe(true);
       expect(res.chars).toBeLessThanOrEqual(32000);
 
-      // Held-review text starts with tshirt-review body and contains its two-garment heading
+      // Held-review keeps the company Master: verbatim for single takes; for multi-shot scripts verbatim up to the
+      // first presetPatches line, then the patched camera lines and the multi-shot §15.
       if (mode.id === 'held-review') {
-        const tshirtReview = service.getTemplate('tshirt-review');
-        expect(res.text.startsWith(tshirtReview.body.trim())).toBe(true);
+        const master = service.getTemplate('tshirt-review').body.trim();
         expect(res.text).toContain('TWO INDEPENDENT GARMENTS');
+        if (plan.shotStructure === 'single') {
+          expect(res.text.startsWith(master)).toBe(true);
+        } else {
+          const firstPatched = master.indexOf('\n- Sudden framing changes.\n');
+          expect(firstPatched).toBeGreaterThan(0);
+          expect(res.text.startsWith(master.slice(0, firstPatched))).toBe(true);
+          expect(res.text).toContain('MULTI-SHOT HANDS-ON REVIEW SEQUENCE');
+          expect(res.text).toContain('- Cuts other than the planned hard cuts between shots.');
+          expect(res.text).not.toContain('\n- Scene cuts.\n');
+          expect(res.text).not.toContain('Create one continuous, uninterrupted');
+        }
       } else {
         // No composed mode contains composedForbiddenPhrases
         const lower = res.text.toLowerCase();

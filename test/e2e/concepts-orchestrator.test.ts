@@ -687,6 +687,9 @@ No fake claims, ratings, or badges.`;
         conceptLibraryDir: path.resolve('prompts/company/concepts/tshirt'),
         promptMaxChars: 32000,
       });
+      // Single takes only: this test checks that held-review sends the company Master verbatim. Multi-shot
+      // held-review (patched Master) is covered by the company exhaustive test.
+      stack.prompts.setConceptMultiShotShare(0);
 
       const master = stack.prompts.getTemplate('tshirt-review');
       const rendered = stack.prompts.render({

@@ -62,4 +62,14 @@ SQLite `settings` table and the bridge API key in DPAPI-encrypted storage (`safe
   before `dist`; without it calendar jobs fail safely, apparel is unaffected.
 
 ## T-shirt concept template (2026-11-27, `docs/prompts/tshirt-concepts.md`)
-The `t-shirt` category composes each prompt from a concept library. It picks one of 8 presentation modes with spec weights and anti-repeat. Held-review uses the company Master V3.2 verbatim; flat lay, hanger, try-on, detail tour, mirror OOTD, unboxing and lifestyle are composed in block order A–I and checked before they are sent. The plan travels preview → createJob unchanged and is stored per job (migration v4: `creative_mode`, `creative_plan_json`), written to metadata, and shown in Queue and Library. Admin can tune mode weights and force a mode for testing. Single take only: one Muse generation per video.
+The `t-shirt` category composes each prompt from a concept library. It picks one of 8 presentation modes with spec weights and anti-repeat. Held-review uses the company Master V3.2 verbatim; flat lay, hanger, try-on, detail tour, mirror OOTD, unboxing and lifestyle are composed in block order A–I and checked before they are sent. The plan travels preview → createJob unchanged and is stored per job (migration v4: `creative_mode`, `creative_plan_json`), written to metadata, and shown in Queue and Library. Admin can tune mode weights and force a mode for testing. One Muse generation per video.
+
+**Multi-shot (2026-11-29, TS-4, `docs/tasks/TS-4-multishot.md`).**
+- Per draw the planner picks a shot class: multi-shot with the admin share (`conceptMultiShotShare`, default
+  `shotMix.multiShotShare` in `library.json`), otherwise a single take.
+- A multi-shot script is 3 or 4 shots joined by hard cuts inside one generation; `blocks.outputMultiShot` replaces
+  the single-take output block.
+- Two-location scripts add `plan.extraLocations` and render LOCATION A / B.
+- Held-review multi-shot scripts apply `presetPatches` to the company Master. A mismatch disables the script and
+  sets a warning, so the patched text is never sent broken.
+- Admin share 0 turns multi-shot off. The company library v2 defaults to 70 %.
