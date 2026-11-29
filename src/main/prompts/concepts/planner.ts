@@ -270,7 +270,7 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
     const single = available.filter((s) => s.shotStructure === 'single');
     let candidates = manifest.montage ? single : available;
     const share = input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
-    if (multi.length > 0 && single.length > 0) candidates = rng() * 100 < share ? multi : single;
+    if (!manifest.montage && multi.length > 0 && single.length > 0) candidates = rng() * 100 < share ? multi : single;
     // 3a. Script by weight (all 0 -> first script)
     let totalScriptWeight = 0;
     for (const s of candidates) {

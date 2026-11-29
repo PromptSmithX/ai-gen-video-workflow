@@ -419,6 +419,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     const text = joinMontagePrompt(clips.map((clip) => clip.text));
     const checks = checkConceptPlan(loadedLib!, plan, { text, maxChars: args.maxChars, quality: { passed: clips.every((clip) => clip.quality.passed), checks: clips[0]?.quality.checks.map((check) => ({ ...check, passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false) })) ?? [] }, isModeAvailable, isScriptAvailable });
     const errors = clips.flatMap((clip, index) => clip.errors.map((error) => `${error} (clip ${index + 1}/${clips.length})`));
+    if (!checks.passed) {
+      const failedIds = checks.checks.filter((check) => !check.passed).map((check) => check.id).join(', ');
+      errors.push(`CONCEPT_CHECK_FAILED: ${failedIds}`);
+    }
     return { text, chars: Math.max(...clips.map((clip) => clip.chars)), maxChars: args.maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, isPlaceholder: loadedLib!.manifest.placeholder, quality: { passed: clips.every((clip) => clip.quality.passed), checks: clips[0]?.quality.checks.map((check) => ({ ...check, passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false) })) ?? [] }, errors, concept: { plan, ...describePlan(loadedLib!, plan), checks, clipChars: clips.map((clip) => clip.chars) } };
   };
 
@@ -652,13 +656,13 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         }
 
         let currentPlan = planResult;
-        if (isMontagePlan(currentPlan)) {
-          return renderConceptPlan(args, currentPlan);
-        }
-        const body = composeConceptBody(loadedLib, currentPlan, getPresetBody(currentPlan.modeId));
         const categorySnippet = loadCategorySnippet(args.categoryGroup);
-
-        let rendered = renderPrompt({
+        let rendered: RenderedPrompt;
+        if (isMontagePlan(currentPlan)) {
+          rendered = renderConceptPlan(args, currentPlan);
+        } else {
+          const body = composeConceptBody(loadedLib, currentPlan, getPresetBody(currentPlan.modeId));
+          rendered = renderPrompt({
           templateId: CONCEPT_TEMPLATE_ID,
           templateVersion: loadedLib.manifest.version,
           templateBody: body,
@@ -668,9 +672,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           maxChars: args.maxChars,
           supportsDuration: args.supportsDuration,
           supportsAspectRatio: args.supportsAspectRatio,
-        });
+          });
+        }
 
-        let checkReport = checkConceptPlan(loadedLib, currentPlan, {
+        let checkReport = rendered.concept?.checks ?? checkConceptPlan(loadedLib, currentPlan, {
           text: rendered.text,
           maxChars: args.maxChars,
           quality: rendered.quality,
@@ -699,24 +704,20 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
               continue;
             }
 
-            const retryBody = composeConceptBody(
-              loadedLib,
-              retryPlan,
-              getPresetBody(retryPlan.modeId),
-            );
-            const retryRendered = renderPrompt({
-              templateId: CONCEPT_TEMPLATE_ID,
-              templateVersion: loadedLib.manifest.version,
-              templateBody: retryBody,
-              isPlaceholder: loadedLib.manifest.placeholder,
-              variables: args.variables,
-              categorySnippet,
-              maxChars: args.maxChars,
-              supportsDuration: args.supportsDuration,
-              supportsAspectRatio: args.supportsAspectRatio,
-            });
-
-            const retryChecks = checkConceptPlan(loadedLib, retryPlan, {
+            const retryRendered = isMontagePlan(retryPlan)
+              ? renderConceptPlan(args, retryPlan)
+              : renderPrompt({
+                  templateId: CONCEPT_TEMPLATE_ID,
+                  templateVersion: loadedLib.manifest.version,
+                  templateBody: composeConceptBody(loadedLib, retryPlan, getPresetBody(retryPlan.modeId)),
+                  isPlaceholder: loadedLib.manifest.placeholder,
+                  variables: args.variables,
+                  categorySnippet,
+                  maxChars: args.maxChars,
+                  supportsDuration: args.supportsDuration,
+                  supportsAspectRatio: args.supportsAspectRatio,
+                });
+            const retryChecks = retryRendered.concept?.checks ?? checkConceptPlan(loadedLib, retryPlan, {
               text: retryRendered.text,
               maxChars: args.maxChars,
               quality: retryRendered.quality,
@@ -746,15 +747,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             });
 
             if (!('error' in heldPlan)) {
-              const heldBody = composeConceptBody(
-                loadedLib,
-                heldPlan,
-                getPresetBody(heldPlan.modeId),
-              );
               const heldRendered = renderPrompt({
                 templateId: CONCEPT_TEMPLATE_ID,
                 templateVersion: loadedLib.manifest.version,
-                templateBody: heldBody,
+                templateBody: composeConceptBody(loadedLib, heldPlan, getPresetBody(heldPlan.modeId)),
                 isPlaceholder: loadedLib.manifest.placeholder,
                 variables: args.variables,
                 categorySnippet,
@@ -762,7 +758,6 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
                 supportsDuration: args.supportsDuration,
                 supportsAspectRatio: args.supportsAspectRatio,
               });
-
               const heldChecks = checkConceptPlan(loadedLib, heldPlan, {
                 text: heldRendered.text,
                 maxChars: args.maxChars,

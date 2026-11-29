@@ -174,7 +174,8 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
 
     const parseResult = ConceptLibraryManifestSchema.safeParse(parsedJson);
     if (!parseResult.success) {
-      if (typeof parsedJson === 'object' && parsedJson !== null && 'montage' in parsedJson) {
+      const montageIssue = parseResult.error.issues.some((issue) => issue.path[0] === 'montage' || issue.path.includes('montageWindow'));
+      if (montageIssue) {
         return { warning: 'Concept library montage settings are invalid' };
       }
       return { warning: FIXED_WARNING };

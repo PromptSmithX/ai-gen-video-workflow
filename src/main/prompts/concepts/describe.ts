@@ -23,8 +23,8 @@ export function describePlan(lib: LoadedConceptLibrary, plan: CreativePlan): Con
       script: clips[0]?.script ?? plan.scriptId,
       scene: clips[0]?.scene ?? null,
       cast: clips[0]?.cast ?? null,
-      lighting: plan.lightingId,
-      mood: plan.moodId,
+      lighting: plan.lightingId ? manifest.options.lighting.find((item) => item.id === plan.lightingId)?.label ?? plan.lightingId : null,
+      mood: plan.moodId ? manifest.options.moods.find((item) => item.id === plan.moodId)?.label ?? plan.moodId : null,
       shots: `${clips.length} clips`,
       clips,
     };

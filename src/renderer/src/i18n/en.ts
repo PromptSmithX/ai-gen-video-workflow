@@ -139,6 +139,8 @@ export const en = {
         lighting: 'Lighting',
         mood: 'Mood',
         shots: 'Shots',
+        clip: 'Clip {number}',
+        clipCount: '{count} clips',
       },
     },
   },
@@ -171,7 +173,7 @@ export const en = {
       clipA: 'Clip 1/2 — front cover',
       clipB: 'Clip 2/2 — inside page',
     },
-    montage: { clip: 'Clip {current}/{total}' },
+    montage: { clip: 'Clip {current}/{total}', clipPrompt: 'Clip {number}: {chars} / {max}' },
     confirmRetry: {
       title: 'Confirm Retry',
       message: 'I understand this will submit again.',

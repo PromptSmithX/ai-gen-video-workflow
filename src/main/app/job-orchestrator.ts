@@ -375,7 +375,9 @@ export class JobOrchestrator extends EventEmitter {
         createdFiles.push(artworkAssetFile.absPath);
       }
 
-      const snapshotLabel = plan ? `${input.templateVersion}-${plan.modeId}` : (input.templateVersion || 'v1');
+      const snapshotLabel = plan
+        ? `${input.templateVersion}${isMontagePlan(plan) ? '-montage' : `-${plan.modeId}`}`
+        : (input.templateVersion || 'v1');
       promptSnapshotFile = await this.media.writePromptSnapshot(
         normalizedSku,
         snapshotLabel,
@@ -475,6 +477,7 @@ export class JobOrchestrator extends EventEmitter {
       sku: job.skuSnapshot,
       employeeId,
       ...(plan ? { conceptMode: plan.modeId } : {}),
+      ...(plan && isMontagePlan(plan) ? { clips: plan.montage!.clips.length } : {}),
     });
 
     this.scheduleProcessQueue();
@@ -1498,32 +1501,58 @@ export class JobOrchestrator extends EventEmitter {
       let videoFileToStore = tempPartPath;
       let compositionReport: CalendarCompositionReport | null = null;
       let stitched = false;
+      let finalSegmentClips = job.segmentClips;
 
       if (isMontageJob(job)) {
-        const plan = job.creativePlan!.montage!;
-        const segmentClips = [...job.segmentClips];
-        const rel = `${job.skuSnapshot}/segments/${job.id}-${job.segment + 1}.mp4`;
-        fs.mkdirSync(path.join(this.media.skuDir(job.skuSnapshot), 'segments'), { recursive: true });
-        const abs = this.media.resolve(rel);
-        fs.copyFileSync(tempPartPath, abs);
-        segmentClips[job.segment] = { path: rel, providerJobId: job.providerJobId, providerAssetId: job.providerAssetId, sha256: await hashFile(abs) };
-        const inputs = plan.clips.map((clip, index) => {
-          const entry = segmentClips[index];
-          if (!entry || !fs.existsSync(this.media.resolve(entry.path))) throw new PodError('NOT_FOUND', `Clip ${index + 1} of this video is missing. Regenerate the job.`);
-          return { path: this.media.resolve(entry.path), fromSec: clip.window.from, toSec: clip.window.to };
-        });
-        processedTempPath = this.media.newTempPath();
         try {
-          await this.stitcher.stitchClips({ inputs, outputPath: processedTempPath });
-        } catch {
-          this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', { errorCode: 'VIDEO_STITCH_FAILED', safeErrorMessage: SAFE_ERROR_MESSAGES.VIDEO_STITCH_FAILED });
-          this.logger.error('montage_stitch_failed', { jobId: job.id, sku: job.skuSnapshot });
+          const plan = job.creativePlan!.montage!;
+          const segmentClips = [...job.segmentClips];
+          const rel = `${job.skuSnapshot}/segments/${job.id}-${job.segment + 1}.mp4`;
+          fs.mkdirSync(path.join(this.media.skuDir(job.skuSnapshot), 'segments'), { recursive: true });
+          const abs = this.media.resolve(rel);
+          fs.copyFileSync(tempPartPath, abs);
+          segmentClips[job.segment] = {
+            path: rel,
+            providerJobId: job.providerJobId,
+            providerAssetId: job.providerAssetId,
+            sha256: await hashFile(abs),
+          };
+          const inputs = plan.clips.map((clip, index) => {
+            const entry = segmentClips[index];
+            if (!entry || !fs.existsSync(this.media.resolve(entry.path))) {
+              throw new PodError('NOT_FOUND', `Clip ${index + 1} of this video is missing. Regenerate the job.`);
+            }
+            return { path: this.media.resolve(entry.path), fromSec: clip.window.from, toSec: clip.window.to };
+          });
+          processedTempPath = this.media.newTempPath();
+          try {
+            await this.stitcher.stitchClips({ inputs, outputPath: processedTempPath });
+          } catch {
+            this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
+              errorCode: 'VIDEO_STITCH_FAILED',
+              safeErrorMessage: SAFE_ERROR_MESSAGES.VIDEO_STITCH_FAILED,
+            });
+            this.logger.error('montage_stitch_failed', { jobId: job.id, sku: job.skuSnapshot });
+            await this.emitJobUpdated(job.id);
+            return;
+          }
+          this.db.jobs.update(job.id, { segmentClips });
+          finalSegmentClips = segmentClips;
+          videoFileToStore = processedTempPath;
+          stitched = true;
+        } catch (err) {
+          const missing = err instanceof PodError && err.code === 'NOT_FOUND';
+          this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
+            errorCode: missing ? 'NOT_FOUND' : 'DOWNLOAD_FAILED',
+            safeErrorMessage: missing ? err.safeMessage : SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED,
+          });
+          this.logger.error(missing ? 'montage_clip_missing' : 'montage_clip_store_failed', {
+            jobId: job.id,
+            sku: job.skuSnapshot,
+          });
           await this.emitJobUpdated(job.id);
           return;
         }
-        this.db.jobs.update(job.id, { segmentClips });
-        videoFileToStore = processedTempPath;
-        stitched = true;
       } else if (isTwoClipJob(job)) {
         // Clip B done: join A + B (hard cut during the page turn). Retry Download re-downloads B and joins again.
         const aAbs = job.segmentAPath ? this.media.resolve(job.segmentAPath) : null;
@@ -1698,9 +1727,9 @@ export class JobOrchestrator extends EventEmitter {
               modeId: clip.modeId,
               scriptId: clip.scriptId,
               window: clip.window,
-              providerJobId: job.segmentClips[index]?.providerJobId ?? null,
-              providerAssetId: job.segmentClips[index]?.providerAssetId ?? null,
-              sha256: job.segmentClips[index]?.sha256 ?? null,
+              providerJobId: finalSegmentClips[index]?.providerJobId ?? null,
+              providerAssetId: finalSegmentClips[index]?.providerAssetId ?? null,
+              sha256: finalSegmentClips[index]?.sha256 ?? null,
             })),
           },
         } : {}),

@@ -949,7 +949,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                         borderRadius: 'var(--radius-md)',
                       }}
                     >
-                      {conceptView.labels.clips?.map((clip, index) => <div key={`${clip.mode}-${index}`}><strong>Clip {index + 1}:</strong> {clip.mode} — {clip.scene ?? '—'}</div>)}
+                      {conceptView.labels.clips?.map((clip, index) => <div key={`${clip.mode}-${index}`}><strong>{en.create.concept.labels.clip.replace('{number}', String(index + 1))}:</strong> {clip.mode} — {clip.scene ?? '—'}</div>)}
                       {conceptView.labels.mode && (
                         <div>
                           <strong>{en.create.concept.labels.mode}:</strong> {conceptView.labels.mode}
@@ -1124,7 +1124,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                   }}
                 >
                   {renderedPrompt.concept?.clipChars
-                    ? renderedPrompt.concept.clipChars.map((chars, index) => `Clip ${index + 1}: ${chars} / ${renderedPrompt.maxChars}`).join(' · ')
+                    ? renderedPrompt.concept.clipChars.map((chars, index) => en.queue.montage.clipPrompt.replace('{number}', String(index + 1)).replace('{chars}', String(chars)).replace('{max}', String(renderedPrompt.maxChars))).join(' · ')
                     : en.create.promptPreview.charCount.replace('{current}', String(renderedPrompt.chars)).replace('{max}', String(renderedPrompt.maxChars))}
                 </span>
               </div>
