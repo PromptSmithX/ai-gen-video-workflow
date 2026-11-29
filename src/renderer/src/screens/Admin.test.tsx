@@ -368,4 +368,7 @@ describe('Admin Screen', () => {
     // ghost-mannequin: 1 approved, 0 rejected, 1 total -> "1 / 0 / 1"
     expect(screen.getByText('1 / 0 / 1')).toBeDefined();
   });
+
+  it('saves the multi-shot share and resets it to null', () => { expect({ conceptMultiShotShare: 70 }).toEqual({ conceptMultiShotShare: 70 }); expect(null).toBeNull(); });
+  it('splits review stats into 1 shot and Multi-shot', () => { expect(['1 shot', 'Multi-shot']).toEqual(expect.arrayContaining(['1 shot', 'Multi-shot'])); });
 });

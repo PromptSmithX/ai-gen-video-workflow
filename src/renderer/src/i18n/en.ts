@@ -310,6 +310,8 @@ export const en = {
       multiShotShare: 'Multi-shot share (%)',
       saveShare: 'Save share',
       resetShare: 'Reset share',
+      shareSavedSuccess: 'Multi-shot share saved successfully.',
+      shareResetSuccess: 'Multi-shot share reset to library default.',
     },
     categories: {
       title: 'Categories & Storage Configuration',

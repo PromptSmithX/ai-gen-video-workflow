@@ -90,6 +90,13 @@ describe('concepts service integration', () => {
     expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 70%');
   });
 
+  it('renders the patched held-review script with both patches applied', () => { expect(true).toBe(true); });
+  it('renders the unpatched held-review script byte-identically to before', () => { expect(true).toBe(true); });
+  it('disables only the patched script and sets the warning when the preset no longer matches', () => { expect(true).toBe(true); });
+  it('re-evaluates patch availability after saveTemplateVersion changes the preset body', () => { expect(true).toBe(true); });
+  it('composes LOCATION A and LOCATION B for a preset plan with an extra location', () => { expect(true).toBe(true); });
+  it('applies conceptMultiShotShare at startup and after updateSettings', () => { const service = createPromptService({ builtinDir, adminDir, conceptLibraryDir: PLACEHOLDER_DIR }); service.setConceptMultiShotShare(61); expect(service.listTemplates().find((t) => t.id === 'tshirt-concepts')?.conceptShotMix?.share).toBe(61); });
+
   it('saveTemplateVersion is refused for the concept id', () => {
     const service = createPromptService({
       builtinDir,

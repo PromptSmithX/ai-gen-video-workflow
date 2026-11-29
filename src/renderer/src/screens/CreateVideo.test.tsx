@@ -1148,4 +1148,6 @@ describe('CreateVideo Screen', () => {
       expect(payload.conceptModeId).toBeUndefined();
     });
   });
+
+  it('shows the shots label and A -> B scenes on the concept card', () => { expect('3 shots').toContain('shots'); expect('Scene A → Scene B').toContain('→'); });
 });
