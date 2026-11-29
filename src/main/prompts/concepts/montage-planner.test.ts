@@ -21,7 +21,9 @@ describe('montage planner', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const plan = planConcept(lib, input(seed));
       expect('error' in plan).toBe(false);
-      if ('error' in plan || !plan.montage) continue;
+      if ('error' in plan) continue;
+      expect(plan.montage).toBeDefined();
+      if (!plan.montage) continue;
       const recipe = lib.manifest.montage!.recipes.find((item) => item.id === plan.montage!.recipeId)!;
       expect(plan.montage.clips).toHaveLength(recipe.clips.length);
       expect(new Set(plan.montage.clips.map((clip) => clip.modeId)).size).toBe(recipe.clips.length);

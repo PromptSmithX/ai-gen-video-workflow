@@ -412,5 +412,4 @@ describe('Admin Screen', () => {
     render(<ToastProvider><Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} /></ToastProvider>);
     await waitFor(() => expect(screen.queryByText(en.admin.conceptModes.multiShotShareMontageHint)).toBeNull());
   });
-  it('splits review stats into 1 shot and Multi-shot', () => { expect(['1 shot', 'Multi-shot']).toEqual(expect.arrayContaining(['1 shot', 'Multi-shot'])); });
 });
