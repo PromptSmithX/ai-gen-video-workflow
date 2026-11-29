@@ -66,7 +66,7 @@ const INITIAL_TEMPLATES: PromptTemplate[] = [
 Mode and creative direction dynamically planned from the concept library.
 Original design and graphics are preserved accurately.`,
     conceptModes: FAKE_CONCEPT_MODES,
-    conceptShotMix: { defaultShare: 70, share: 70 },
+    conceptShotMix: { defaultShare: 70, share: 70, montage: false },
   },
   {
     id: 'product-review',
@@ -255,6 +255,7 @@ export class FakeApiStore {
       reviewStatus: 'approved',
       segment: 0,
       segmentAPath: null,
+      segmentClips: [],
       creativePlan: {
         libraryId: CONCEPT_TEMPLATE_ID,
         libraryVersion: '1.0.0',
@@ -325,6 +326,7 @@ export class FakeApiStore {
       reviewStatus: 'pending',
       segment: 0,
       segmentAPath: null,
+      segmentClips: [],
       submitIntentAt: new Date(now - 30000).toISOString(),
       acceptedAt: null,
       completedAt: null,
@@ -797,6 +799,7 @@ export class FakeApiStore {
             reviewStatus: 'pending',
             segment: 0,
             segmentAPath: null,
+            segmentClips: [],
             submitIntentAt: null,
             acceptedAt: null,
             completedAt: null,

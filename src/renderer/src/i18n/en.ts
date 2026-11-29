@@ -171,6 +171,7 @@ export const en = {
       clipA: 'Clip 1/2 — front cover',
       clipB: 'Clip 2/2 — inside page',
     },
+    montage: { clip: 'Clip {current}/{total}' },
     confirmRetry: {
       title: 'Confirm Retry',
       message: 'I understand this will submit again.',
@@ -308,6 +309,7 @@ export const en = {
       savedSuccess: 'Concept weights saved successfully.',
       resetSuccess: 'Concept weights reset to library weights.',
       multiShotShare: 'Multi-shot share (%)',
+      multiShotShareMontageHint: 'This library builds multi-shot videos from separate clips: one Muse generation per clip.',
       saveShare: 'Save share',
       resetShare: 'Reset share',
       shareSavedSuccess: 'Multi-shot share saved successfully.',

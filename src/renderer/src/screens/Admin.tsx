@@ -806,6 +806,7 @@ function AdminContent({
                 {en.admin.conceptModes.subtitle}
               </p>
               <label htmlFor="concept-multishot-share">{en.admin.conceptModes.multiShotShare}</label>
+              {conceptTemplate?.conceptShotMix?.montage && <div className="info-text">{en.admin.conceptModes.multiShotShareMontageHint}</div>}
               <input id="concept-multishot-share" type="number" min={0} max={100} placeholder={String(conceptTemplate?.conceptShotMix?.defaultShare ?? 0)} value={conceptMultiShotShare} onChange={(e) => setConceptMultiShotShare(e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))} style={{ width: '100px', margin: '0.4rem' }} />
               <button type="button" className="btn-secondary" onClick={handleSaveConceptShare}>{en.admin.conceptModes.saveShare}</button>
               <button type="button" className="btn-secondary" onClick={async () => { try { const res = await getApi().admin.updateSettings({ conceptMultiShotShare: null }); if (res.ok) { setConceptMultiShotShare(''); showToast(en.admin.conceptModes.shareResetSuccess, 'info'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); } else setErrorMsg(res.error.message); } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); } }}>{en.admin.conceptModes.resetShare}</button>

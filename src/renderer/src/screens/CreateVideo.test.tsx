@@ -39,6 +39,7 @@ describe('CreateVideo Screen', () => {
           reviewStatus: 'pending',
           segment: 0,
           segmentAPath: null,
+          segmentClips: [],
           submitIntentAt: null,
           acceptedAt: null,
           completedAt: null,

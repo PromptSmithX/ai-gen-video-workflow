@@ -165,7 +165,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
       if (isEditingPrompt) {
         // Validate manual override
         try {
-          const res = await api.prompts.validate({ text: promptOverride });
+          const res = await api.prompts.validate({ text: promptOverride, ...(lastConceptPlan?.montage ? { clips: lastConceptPlan.montage.clips.length } : {}) });
           if (res.ok) {
             setRenderedPrompt(res.data);
             setPreviewError(null);
@@ -949,6 +949,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                         borderRadius: 'var(--radius-md)',
                       }}
                     >
+                      {conceptView.labels.clips?.map((clip, index) => <div key={`${clip.mode}-${index}`}><strong>Clip {index + 1}:</strong> {clip.mode} — {clip.scene ?? '—'}</div>)}
                       {conceptView.labels.mode && (
                         <div>
                           <strong>{en.create.concept.labels.mode}:</strong> {conceptView.labels.mode}
@@ -1119,12 +1120,12 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                   style={{
                     fontSize: '0.8125rem',
                     fontWeight: 600,
-                    color: renderedPrompt.chars > renderedPrompt.maxChars ? 'var(--danger)' : 'var(--text-muted)',
+                    color: renderedPrompt.concept?.clipChars?.some((chars) => chars > renderedPrompt.maxChars) || renderedPrompt.chars > renderedPrompt.maxChars ? 'var(--danger)' : 'var(--text-muted)',
                   }}
                 >
-                  {en.create.promptPreview.charCount
-                    .replace('{current}', String(renderedPrompt.chars))
-                    .replace('{max}', String(renderedPrompt.maxChars))}
+                  {renderedPrompt.concept?.clipChars
+                    ? renderedPrompt.concept.clipChars.map((chars, index) => `Clip ${index + 1}: ${chars} / ${renderedPrompt.maxChars}`).join(' · ')
+                    : en.create.promptPreview.charCount.replace('{current}', String(renderedPrompt.chars)).replace('{max}', String(renderedPrompt.maxChars))}
                 </span>
               </div>
             )}

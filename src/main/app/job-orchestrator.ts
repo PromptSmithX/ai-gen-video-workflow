@@ -2,14 +2,14 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isConceptCategory, isConceptTemplateId, type CreativePlan } from '@shared/concepts';
+import { isConceptCategory, isConceptTemplateId, isMontagePlan, type CreativePlan } from '@shared/concepts';
 import type { AppConfig } from '@shared/config';
 import type { Asset, Job, ReviewStatus } from '@shared/domain';
 import { normalizeSku } from '@shared/domain';
 import { PodError, SAFE_ERROR_MESSAGES } from '@shared/errors';
 import type { CreateJobInput, JobView } from '@shared/ipc';
 import { JOB_STATE_LABELS } from '@shared/job-state';
-import { CALENDAR_AI_TEMPLATE_ID, CALENDAR_TWO_CLIP_TEMPLATE_ID, splitTwoClipPrompt } from '@shared/prompt';
+import { CALENDAR_AI_TEMPLATE_ID, CALENDAR_TWO_CLIP_TEMPLATE_ID, splitMontagePrompt, splitTwoClipPrompt } from '@shared/prompt';
 import type { MuseProvider, ProviderCapabilities, ProviderJob } from '@shared/provider';
 import { ProviderError } from '@shared/provider';
 import type {
@@ -74,7 +74,8 @@ const DEFAULT_CAPABILITIES: ProviderCapabilities = {
  */
 export function providerRequestId(job: Pick<Job, 'idempotencyKey' | 'attempt'> & { segment?: number }): string {
   // Clip B of a two-clip calendar job is a different provider request (other image, other prompt).
-  const base = (job.segment ?? 0) >= 1 ? `${job.idempotencyKey}.b` : job.idempotencyKey;
+  const segment = job.segment ?? 0;
+  const base = segment > 0 ? `${job.idempotencyKey}.${String.fromCharCode('a'.charCodeAt(0) + segment)}` : job.idempotencyKey;
   return job.attempt >= 2 ? `${base}.a${job.attempt}` : base;
 }
 
@@ -84,6 +85,16 @@ export function providerRequestId(job: Pick<Job, 'idempotencyKey' | 'attempt'> &
  */
 export function isTwoClipJob(job: Pick<Job, 'promptTemplateId'>): boolean {
   return job.promptTemplateId === CALENDAR_TWO_CLIP_TEMPLATE_ID;
+}
+
+export function isMontageJob(job: Pick<Job, 'creativePlan'>): boolean {
+  return Boolean(job.creativePlan && isMontagePlan(job.creativePlan));
+}
+
+export function clipCountOf(job: Pick<Job, 'promptTemplateId' | 'creativePlan'>): number {
+  if (isTwoClipJob(job)) return 2;
+  if (isMontageJob(job)) return job.creativePlan!.montage!.clips.length;
+  return 1;
 }
 
 /** Calendar job whose interior page Muse draws itself (no local compositing). */
@@ -281,7 +292,9 @@ export class JobOrchestrator extends EventEmitter {
       plan = rendered.concept.plan;
 
       if (promptOverridden) {
-        const validated = this.prompts.validatePrompt(input.promptOverride!, this.config.promptMaxChars);
+        const validated = plan && isMontagePlan(plan)
+          ? this.prompts.validateClipPrompts(input.promptOverride!, plan.montage!.clips.length, this.config.promptMaxChars)
+          : this.prompts.validatePrompt(input.promptOverride!, this.config.promptMaxChars);
         if (validated.errors.length > 0 || !validated.quality.passed) {
           const code = validated.errors.some((e) => e.startsWith('PROMPT_TOO_LONG'))
             ? 'PROMPT_TOO_LONG'
@@ -334,6 +347,9 @@ export class JobOrchestrator extends EventEmitter {
 
     if (input.templateId === CALENDAR_TWO_CLIP_TEMPLATE_ID && !splitTwoClipPrompt(promptText)) {
       throw new PodError('INVALID_PROMPT', 'Two-clip prompt must contain both clip A and clip B');
+    }
+    if (plan && isMontagePlan(plan) && !splitMontagePrompt(promptText, plan.montage!.clips.length)) {
+      throw new PodError('INVALID_PROMPT', 'Montage prompt must contain every clip marker in order');
     }
 
     // Idempotency: return existing job if clientRequestId is already recorded
@@ -1040,6 +1056,17 @@ export class JobOrchestrator extends EventEmitter {
         return;
       }
       promptToSend = job.segment >= 1 ? parts.b : parts.a;
+    } else if (isMontageJob(job)) {
+      const parts = splitMontagePrompt(promptText, clipCountOf(job));
+      if (!parts || job.segment >= parts.length) {
+        this.db.jobs.transition(job.id, 'FAILED_RETRYABLE', {
+          errorCode: 'INVALID_PROMPT',
+          safeErrorMessage: 'Montage prompt must contain every clip marker in order',
+        });
+        await this.emitJobUpdated(job.id);
+        return;
+      }
+      promptToSend = parts[job.segment]!;
     }
 
     let upload: PreparedUploadImage;
@@ -1124,7 +1151,7 @@ export class JobOrchestrator extends EventEmitter {
     this.logger.info('job_submitting', {
       jobId: updated.id,
       sku: updated.skuSnapshot,
-      ...(isTwoClipJob(updated) ? { segment: updated.segment } : {}),
+      ...(clipCountOf(updated) > 1 ? { segment: updated.segment } : {}),
     });
     await this.emitJobUpdated(updated.id);
 
@@ -1390,6 +1417,37 @@ export class JobOrchestrator extends EventEmitter {
     this.scheduleProcessQueue();
   }
 
+  private async finishMontageClip(job: Job, downloadedPath: string): Promise<void> {
+    const count = clipCountOf(job);
+    const rel = `${job.skuSnapshot}/segments/${job.id}-${job.segment + 1}.mp4`;
+    try {
+      fs.mkdirSync(path.join(this.media.skuDir(job.skuSnapshot), 'segments'), { recursive: true });
+      const abs = this.media.resolve(rel);
+      fs.copyFileSync(downloadedPath, abs);
+      const sha256 = await hashFile(abs);
+      const segmentClips = [...job.segmentClips];
+      segmentClips[job.segment] = { path: rel, providerJobId: job.providerJobId, providerAssetId: job.providerAssetId, sha256 };
+      this.db.jobs.transition(job.id, 'QUEUED', {
+        segment: job.segment + 1,
+        segmentClips,
+        providerJobId: null,
+        providerReferenceId: null,
+        providerAssetId: null,
+        submitIntentAt: null,
+        acceptedAt: null,
+        errorCode: null,
+        safeErrorMessage: null,
+        attempt: 0,
+      });
+      this.logger.info('montage_clip_saved', { jobId: job.id, sku: job.skuSnapshot, clip: job.segment + 1, clips: count });
+    } catch {
+      this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', { errorCode: 'DOWNLOAD_FAILED', safeErrorMessage: SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED });
+      this.logger.error('montage_clip_store_failed', { jobId: job.id, sku: job.skuSnapshot });
+    }
+    await this.emitJobUpdated(job.id);
+    this.scheduleProcessQueue();
+  }
+
   private async handleDownloading(job: Job): Promise<void> {
     if (!job.providerJobId) {
       this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
@@ -1429,6 +1487,11 @@ export class JobOrchestrator extends EventEmitter {
         return;
       }
 
+      if (isMontageJob(job) && job.segment < clipCountOf(job) - 1) {
+        await this.finishMontageClip(job, tempPartPath);
+        return;
+      }
+
       // Check calendar post-processing (artwork asset present or category is calendar)
       const { isCalendar, artwork: artworkAsset } = this.jobCalendarInfo(job);
 
@@ -1436,7 +1499,32 @@ export class JobOrchestrator extends EventEmitter {
       let compositionReport: CalendarCompositionReport | null = null;
       let stitched = false;
 
-      if (isTwoClipJob(job)) {
+      if (isMontageJob(job)) {
+        const plan = job.creativePlan!.montage!;
+        const segmentClips = [...job.segmentClips];
+        const rel = `${job.skuSnapshot}/segments/${job.id}-${job.segment + 1}.mp4`;
+        fs.mkdirSync(path.join(this.media.skuDir(job.skuSnapshot), 'segments'), { recursive: true });
+        const abs = this.media.resolve(rel);
+        fs.copyFileSync(tempPartPath, abs);
+        segmentClips[job.segment] = { path: rel, providerJobId: job.providerJobId, providerAssetId: job.providerAssetId, sha256: await hashFile(abs) };
+        const inputs = plan.clips.map((clip, index) => {
+          const entry = segmentClips[index];
+          if (!entry || !fs.existsSync(this.media.resolve(entry.path))) throw new PodError('NOT_FOUND', `Clip ${index + 1} of this video is missing. Regenerate the job.`);
+          return { path: this.media.resolve(entry.path), fromSec: clip.window.from, toSec: clip.window.to };
+        });
+        processedTempPath = this.media.newTempPath();
+        try {
+          await this.stitcher.stitchClips({ inputs, outputPath: processedTempPath });
+        } catch {
+          this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', { errorCode: 'VIDEO_STITCH_FAILED', safeErrorMessage: SAFE_ERROR_MESSAGES.VIDEO_STITCH_FAILED });
+          this.logger.error('montage_stitch_failed', { jobId: job.id, sku: job.skuSnapshot });
+          await this.emitJobUpdated(job.id);
+          return;
+        }
+        this.db.jobs.update(job.id, { segmentClips });
+        videoFileToStore = processedTempPath;
+        stitched = true;
+      } else if (isTwoClipJob(job)) {
         // Clip B done: join A + B (hard cut during the page turn). Retry Download re-downloads B and joins again.
         const aAbs = job.segmentAPath ? this.media.resolve(job.segmentAPath) : null;
         if (!aAbs || !fs.existsSync(aAbs)) {
@@ -1601,7 +1689,21 @@ export class JobOrchestrator extends EventEmitter {
         createdAt: job.createdAt,
         completedAt,
         ...(conceptMetadata ? { concept: conceptMetadata } : {}),
-        ...(stitched ? { twoClip: { clips: 2 } } : {}),
+        ...(stitched && isTwoClipJob(job) ? { twoClip: { clips: 2 } } : {}),
+        ...(isMontageJob(job) ? {
+          montage: {
+            recipeId: job.creativePlan!.montage!.recipeId,
+            clips: job.creativePlan!.montage!.clips.map((clip, index) => ({
+              index: index + 1,
+              modeId: clip.modeId,
+              scriptId: clip.scriptId,
+              window: clip.window,
+              providerJobId: job.segmentClips[index]?.providerJobId ?? null,
+              providerAssetId: job.segmentClips[index]?.providerAssetId ?? null,
+              sha256: job.segmentClips[index]?.sha256 ?? null,
+            })),
+          },
+        } : {}),
         ...(compositionReport
           ? {
               calendarPostProcess: {
