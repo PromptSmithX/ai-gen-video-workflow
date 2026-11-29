@@ -27,8 +27,9 @@ export function composeConceptBody(
     let cleanPresetBody = presetBody ? presetBody.replace(/\r?\n?\{\{\s*category_rules\s*\}\}/g, '').trim() : null;
     const presetScript = mode.scripts.find((s) => s.id === plan.scriptId);
     if (cleanPresetBody && presetScript?.presetPatches) {
-      const patched = applyPresetPatches(cleanPresetBody, presetScript.presetPatches, () => '');
-      if ('text' in patched) cleanPresetBody = patched.text;
+      const patched = applyPresetPatches(cleanPresetBody, presetScript.presetPatches, (file) => lib.patchFiles?.[file] ?? '');
+      if ('error' in patched) throw new Error(patched.error);
+      cleanPresetBody = patched.text;
     }
     const variationText = lib.modeVariations[plan.modeId] ?? null;
     const parts = [

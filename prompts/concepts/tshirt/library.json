@@ -91,8 +91,9 @@
       "casts": ["hands-only"],
       "lighting": ["window-daylight", "neutral-bright"],
       "moods": ["calm-showcase", "new-purchase"],
-      "shotStructures": ["single"],
+      "shotStructures": ["single", "three-shot"],
       "scripts": [
+        { "id": "multi-flat", "label": "Three-shot flat lay", "weight": 1, "file": "scripts/flat-lay/multi-three.md", "shotStructure": "three-shot", "locations": 2 },
         { "id": "smooth-and-point", "label": "Smooth, point, push in", "weight": 2, "file": "scripts/flat-lay/smooth-and-point.md", "shotStructure": "single" },
         { "id": "align-and-touch", "label": "Align sleeves, touch fabric", "weight": 1, "file": "scripts/flat-lay/align-and-touch.md", "shotStructure": "single" }
       ],
@@ -108,8 +109,8 @@
       "casts": ["hands-only", "woman", "man"],
       "lighting": ["window-daylight", "warm-ambient", "neutral-bright"],
       "moods": ["calm-showcase", "new-purchase"],
-      "shotStructures": ["single"],
-      "scripts": [{ "id": "rack-reveal", "label": "Reveal on the rack", "weight": 1, "file": "scripts/hanger/rack-reveal.md", "shotStructure": "single" }],
+      "shotStructures": ["single", "three-shot"],
+      "scripts": [{ "id": "rack-reveal", "label": "Reveal on the rack", "weight": 1, "file": "scripts/hanger/rack-reveal.md", "shotStructure": "single" }, { "id": "multi-hanger", "label": "Three-shot hanger reveal", "weight": 1, "file": "scripts/hanger/multi-three.md", "shotStructure": "three-shot", "locations": 2 }],
       "forbiddenPhrases": ["wearing the T-shirt"]
     },
     {
@@ -122,8 +123,8 @@
       "casts": ["woman", "man"],
       "lighting": ["window-daylight", "neutral-bright", "outdoor-daylight"],
       "moods": ["outfit-check", "new-purchase"],
-      "shotStructures": ["single"],
-      "scripts": [{ "id": "front-fit-check", "label": "Front fit check", "weight": 1, "file": "scripts/try-on/front-fit-check.md", "shotStructure": "single" }],
+      "shotStructures": ["single", "four-shot"],
+      "scripts": [{ "id": "front-fit-check", "label": "Front fit check", "weight": 1, "file": "scripts/try-on/front-fit-check.md", "shotStructure": "single" }, { "id": "multi-try-on", "label": "Four-shot fit check", "weight": 1, "file": "scripts/try-on/multi-four.md", "shotStructure": "four-shot", "locations": 2 }],
       "forbiddenPhrases": ["holding a second T-shirt"]
     },
     {
@@ -136,8 +137,8 @@
       "casts": ["hands-only"],
       "lighting": ["window-daylight", "neutral-bright"],
       "moods": ["premium-detail", "calm-showcase"],
-      "shotStructures": ["single"],
-      "scripts": [{ "id": "flat-detail-tour", "label": "Flat detail tour", "weight": 1, "file": "scripts/detail-tour/flat-detail-tour.md", "shotStructure": "single" }],
+      "shotStructures": ["single", "four-shot"],
+      "scripts": [{ "id": "flat-detail-tour", "label": "Flat detail tour", "weight": 1, "file": "scripts/detail-tour/flat-detail-tour.md", "shotStructure": "single" }, { "id": "multi-detail", "label": "Four-shot detail tour", "weight": 1, "file": "scripts/detail-tour/multi-four.md", "shotStructure": "four-shot" }],
       "forbiddenPhrases": ["wearing the T-shirt"]
     },
     {
@@ -150,8 +151,8 @@
       "casts": ["woman", "man"],
       "lighting": ["window-daylight", "warm-ambient", "neutral-bright"],
       "moods": ["outfit-check"],
-      "shotStructures": ["single"],
-      "scripts": [{ "id": "mirror-pose", "label": "Mirror pose", "weight": 1, "file": "scripts/mirror-ootd/mirror-pose.md", "shotStructure": "single" }],
+      "shotStructures": ["single", "three-shot"],
+      "scripts": [{ "id": "mirror-pose", "label": "Mirror pose", "weight": 1, "file": "scripts/mirror-ootd/mirror-pose.md", "shotStructure": "single" }, { "id": "multi-mirror", "label": "Three-shot mirror pose", "weight": 1, "file": "scripts/mirror-ootd/multi-three.md", "shotStructure": "three-shot", "locations": 2 }],
       "forbiddenPhrases": ["holding a second T-shirt"]
     },
     {
@@ -164,8 +165,8 @@
       "casts": ["hands-only", "woman", "man"],
       "lighting": ["window-daylight", "warm-ambient", "neutral-bright"],
       "moods": ["new-purchase", "gift-surprise"],
-      "shotStructures": ["single"],
-      "scripts": [{ "id": "open-box-lift", "label": "Open box, lift, reveal", "weight": 1, "file": "scripts/unboxing/open-box-lift.md", "shotStructure": "single" }],
+      "shotStructures": ["single", "three-shot"],
+      "scripts": [{ "id": "open-box-lift", "label": "Open box, lift, reveal", "weight": 1, "file": "scripts/unboxing/open-box-lift.md", "shotStructure": "single" }, { "id": "multi-unbox", "label": "Three-shot unboxing", "weight": 1, "file": "scripts/unboxing/multi-three.md", "shotStructure": "three-shot" }],
       "forbiddenPhrases": ["wearing the T-shirt"]
     },
     {
@@ -178,8 +179,8 @@
       "casts": ["woman", "man", "two-friends"],
       "lighting": ["window-daylight", "warm-ambient", "outdoor-daylight"],
       "moods": ["social-moment", "new-purchase"],
-      "shotStructures": ["single"],
-      "scripts": [{ "id": "show-a-friend", "label": "Show it to a friend", "weight": 1, "file": "scripts/lifestyle/show-a-friend.md", "shotStructure": "single" }],
+      "shotStructures": ["single", "three-shot"],
+      "scripts": [{ "id": "show-a-friend", "label": "Show it to a friend", "weight": 1, "file": "scripts/lifestyle/show-a-friend.md", "shotStructure": "single" }, { "id": "multi-lifestyle", "label": "Three-shot social story", "weight": 1, "file": "scripts/lifestyle/multi-three.md", "shotStructure": "three-shot", "locations": 2 }],
       "forbiddenPhrases": ["holding a second T-shirt"]
     }
   ]

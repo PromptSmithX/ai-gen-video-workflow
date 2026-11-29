@@ -218,7 +218,7 @@ describe('Concepts Orchestrator E2E', () => {
       const seed = 4242;
       const rendered = stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v1',
+        templateVersion: 'placeholder-v2',
         variables: {
           sku: 'TS-CONC-01',
           product_category: 'T-shirt',
@@ -317,7 +317,7 @@ describe('Concepts Orchestrator E2E', () => {
 
       const validRender = stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v1',
+        templateVersion: 'placeholder-v2',
         variables: {
           sku: 'TS-BAD-01',
           product_category: 'T-shirt',
@@ -401,7 +401,7 @@ describe('Concepts Orchestrator E2E', () => {
             clientRequestId: newId(),
             sourceToken: token,
             templateId: CONCEPT_TEMPLATE_ID,
-            templateVersion: 'placeholder-v1',
+            templateVersion: 'placeholder-v2',
             sku: 'TS-HOODIE-FAIL',
             categoryId: 'hoodie',
           },
@@ -424,7 +424,7 @@ describe('Concepts Orchestrator E2E', () => {
 
       const rendered = stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v1',
+          templateVersion: 'placeholder-v2',
         variables: {
           sku: 'TS-OVERRIDE',
           product_category: 'T-shirt',
@@ -489,7 +489,7 @@ No fake claims, ratings, or badges.`;
 
       const plan1: CreativePlan = {
         libraryId: 'tshirt-concepts',
-        libraryVersion: 'placeholder-v1',
+            libraryVersion: 'placeholder-v2',
         seed: 10,
         modeId: 'flat-lay',
         scriptId: 'smooth-and-point',
@@ -530,7 +530,7 @@ No fake claims, ratings, or badges.`;
         provider: 'muse',
         sourceAssetId: a.id,
         promptTemplateId: 'tshirt-concepts',
-        promptTemplateVersion: 'placeholder-v1',
+        promptTemplateVersion: 'placeholder-v2',
         promptSha256: 'psha1',
         promptOverridden: false,
         durationSeconds: 10,
@@ -566,7 +566,7 @@ No fake claims, ratings, or badges.`;
         provider: 'muse',
         sourceAssetId: a.id,
         promptTemplateId: 'tshirt-concepts',
-        promptTemplateVersion: 'placeholder-v1',
+        promptTemplateVersion: 'placeholder-v2',
         promptSha256: 'psha3',
         promptOverridden: false,
         durationSeconds: 10,
@@ -584,7 +584,7 @@ No fake claims, ratings, or badges.`;
         provider: 'muse',
         sourceAssetId: a.id,
         promptTemplateId: 'tshirt-concepts',
-        promptTemplateVersion: 'placeholder-v1',
+        promptTemplateVersion: 'placeholder-v2',
         promptSha256: 'psha4',
         promptOverridden: false,
         durationSeconds: 10,
@@ -602,7 +602,7 @@ No fake claims, ratings, or badges.`;
       // Rendering calls the conceptHistory function
       stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v1',
+        templateVersion: 'placeholder-v2',
         variables: {
           sku: 'HIST-SKU',
           product_category: 'T-shirt',

@@ -131,6 +131,10 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
     return manifest.options[kind].find((o) => o.id === id);
   };
 
+  if (!selectedMode.scripts.some((s) => s.weight > 0 && (input.isScriptAvailable?.(selectedMode.id, s.id) ?? true))) {
+    return { error: 'No concept script is available' };
+  }
+
   const scriptAvailable = (s: { id: string }) => input.isScriptAvailable?.(selectedMode.id, s.id) ?? true;
   const drawOptions = (): DrawnOptions => {
     const available = selectedMode.scripts.filter((s) => s.weight > 0 && scriptAvailable(s));
@@ -145,7 +149,8 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
       totalScriptWeight += s.weight;
     }
 
-    let pickedScript = selectedMode.scripts[0]!;
+    if (candidates.length === 0) return { script: selectedMode.scripts[0] as { id: string; shotStructure: ShotStructure; locations?: 1 | 2 }, sceneId: null, lightingId: null, castId: null, moodId: null };
+    let pickedScript = candidates[0]!;
     if (totalScriptWeight > 0) {
       const scriptThreshold = rng() * totalScriptWeight;
       let cumScript = 0;
@@ -219,6 +224,11 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
         const sceneId = candidatesScenes[Math.floor(rng() * candidatesScenes.length)]!;
         const lights = selectedMode.lighting.filter((lid) => { const sc=getOption('scenes', sceneId); const li=getOption('lighting', lid); return !!sc && !!li && manifest.compatibility.every((r) => !r.kinds.includes('scenes') || !r.kinds.includes('lighting') || sharesTag(sc, li, r.tags)); });
         extraLocations = [{ sceneId, lightingId: lights.length ? lights[Math.floor(rng()*lights.length)]! : null }];
+      } else {
+        const sameClassSingles = candidates.filter((s) => (s.locations ?? 1) === 1);
+        const otherClassSingles = available.filter((s) => (s.locations ?? 1) === 1 && !candidates.includes(s));
+        const replacement = sameClassSingles[0] ?? otherClassSingles[0];
+        if (replacement) pickedScript = replacement;
       }
     }
     return {

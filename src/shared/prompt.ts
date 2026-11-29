@@ -48,7 +48,7 @@ export interface PromptTemplateSummary {
   note: string | null;
   /** Concept template (`tshirt-concepts`) only: its presentation modes with effective weights. */
   conceptModes?: ConceptModeSummary[];
-  conceptShotMix?: { defaultShare: number; share: number };
+  conceptShotMix?: import('./concepts').ConceptShotMixSummary;
 }
 
 export interface PromptTemplate extends PromptTemplateSummary {

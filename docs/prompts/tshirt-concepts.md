@@ -128,3 +128,12 @@ return an error, so Generate stays disabled and `createJob` refuses the job.
 - New mode: add a block file, scripts and an entry in `modes`. Keep its text free of the held-review wording.
 - Run `npm test`. On the build machine this includes the company library checks (every combination ≤ 32,000 chars,
   8/8 quality rules, no forbidden phrases).
+
+### Multi-shot extensions
+
+Libraries may add `blocks.outputMultiShot`, `shotMix.multiShotShare`, and `shotForbiddenPhrases.single` / `.multi`.
+The planner first chooses shot class using the effective share, then a weighted script, options, and any extra
+location. Multi-shot composition uses the multi-shot output block; an extra location is formatted as LOCATION A
+followed by LOCATION B, omitting null lighting. Preset scripts may use ordered `presetPatches` (`replaceLine` or
+`replaceToEnd`); patches are applied to the current preset body and a changed body disables that script. Admins may
+override the library share with the Multi-shot share (%) setting; Reset restores the library default.

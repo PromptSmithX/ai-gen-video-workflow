@@ -117,7 +117,7 @@ describe('concepts service integration', () => {
 
     const plan: CreativePlan = {
       libraryId: 'tshirt-concepts',
-      libraryVersion: 'placeholder-v1',
+      libraryVersion: 'placeholder-v2',
       seed: 42,
       modeId: 'flat-lay',
       scriptId: 'smooth-and-point',
@@ -152,7 +152,7 @@ describe('concepts service integration', () => {
 
     const basePlan: CreativePlan = {
       libraryId: 'tshirt-concepts',
-      libraryVersion: 'placeholder-v1',
+      libraryVersion: 'placeholder-v2',
       seed: 42,
       modeId: 'flat-lay',
       scriptId: 'smooth-and-point',

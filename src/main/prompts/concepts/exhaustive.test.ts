@@ -80,6 +80,7 @@ function generateCompatiblePlans(lib: LoadedConceptLibrary): CreativePlan[] {
                 moodId,
                 shotStructure: script.shotStructure as ShotStructure,
                 forcedMode: false,
+                ...(script.locations === 2 && sceneId ? { extraLocations: [{ sceneId: mode.scenes.find((id) => id !== sceneId)!, lightingId: mode.lighting.find((lid) => manifest.options.scenes.find((o) => o.id === mode.scenes.find((sid) => sid !== sceneId)!)!.tags.some((t) => manifest.options.lighting.find((o) => o.id === lid)!.tags.includes(t))) ?? null }] } : {}),
               });
             }
           }

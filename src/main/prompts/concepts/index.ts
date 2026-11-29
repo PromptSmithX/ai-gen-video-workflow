@@ -13,3 +13,4 @@ export {
 } from './checks';
 export { composeConceptBody } from './composer';
 export { describePlan } from './describe';
+export { applyPresetPatches } from './patches';

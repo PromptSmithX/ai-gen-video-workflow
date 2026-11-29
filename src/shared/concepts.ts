@@ -63,6 +63,7 @@ export const ConceptPresetPatchSchema = z.discriminatedUnion('op', [
 export type ConceptPresetPatch = z.infer<typeof ConceptPresetPatchSchema>;
 export const ConceptExtraLocationSchema = z.object({ sceneId: ConceptIdSchema, lightingId: ConceptIdSchema.nullable() });
 export type ConceptExtraLocation = z.infer<typeof ConceptExtraLocationSchema>;
+export interface ConceptShotMixSummary { defaultShare: number; share: number; }
 
 /** Admin weight overrides: mode id → weight (0 = disabled). Modes missing here keep their library weight. */
 export const ConceptWeightsSchema = z.record(ConceptIdSchema, z.number().min(0).max(1000));
@@ -172,7 +173,7 @@ export const ConceptScriptSchema = z.object({
   /** Actions + camera timeline (blocks F and G). Required in composed modes; a preset carries its own timeline. */
   file: ConceptFileSchema.optional(),
   shotStructure: z.enum(SHOT_STRUCTURES),
-  locations: z.number().int().min(1).max(2).optional(),
+  locations: z.union([z.literal(1), z.literal(2)]).optional(),
   presetPatches: z.array(ConceptPresetPatchSchema).max(20).optional(),
 });
 export type ConceptScript = z.infer<typeof ConceptScriptSchema>;

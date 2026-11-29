@@ -138,6 +138,7 @@ export const en = {
         cast: 'Cast',
         lighting: 'Lighting',
         mood: 'Mood',
+        shots: 'Shots',
       },
     },
   },
@@ -306,6 +307,9 @@ export const en = {
       resetWeights: 'Reset to library weights',
       savedSuccess: 'Concept weights saved successfully.',
       resetSuccess: 'Concept weights reset to library weights.',
+      multiShotShare: 'Multi-shot share (%)',
+      saveShare: 'Save share',
+      resetShare: 'Reset share',
     },
     categories: {
       title: 'Categories & Storage Configuration',
