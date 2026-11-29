@@ -310,4 +310,106 @@ describe('concepts exhaustive test', () => {
       expect(secondRender.text).toBe(res.text);
     }
   });
+
+  const companyHasMontage =
+    companyExists &&
+    Boolean((JSON.parse(fs.readFileSync(path.join(COMPANY_DIR, 'library.json'), 'utf8')) as { montage?: unknown }).montage);
+
+  it.skipIf(!companyHasMontage)(
+    'company library montage: every recipe and distinct mode assignment renders, clips are single takes within 32,000 chars, held-review clips keep the Master verbatim',
+    () => {
+      const loaded = loadConceptLibrary(COMPANY_DIR);
+      if (!('library' in loaded)) throw new Error(loaded.warning);
+      const lib = loaded.library;
+      const service = createPromptService({
+        builtinDir,
+        adminDir,
+        companyMasterPath: COMPANY_MASTER,
+        conceptLibraryDir: COMPANY_DIR,
+      });
+      const master = service.getTemplate('tshirt-review').body.trim();
+      const args = {
+        templateId: 'tshirt-concepts',
+        variables: {
+          sku: 'COMP-MONTAGE-001',
+          product_category: 'apparel',
+          product_name: 'Company Official Tee',
+          review_style: 'authentic customer',
+        },
+        categoryGroup: 'apparel',
+        maxChars: 32000,
+        supportsDuration: true,
+        supportsAspectRatio: true,
+      } as const;
+
+      let rendered = 0;
+      for (const recipe of lib.manifest.montage!.recipes) {
+        const assignments: string[][] = [];
+        const visit = (index: number, selected: string[]): void => {
+          if (index === recipe.clips.length) {
+            assignments.push([...selected]);
+            return;
+          }
+          for (const modeId of recipe.clips[index]!.modes) {
+            if (!selected.includes(modeId)) visit(index + 1, [...selected, modeId]);
+          }
+        };
+        visit(0, []);
+
+        for (const assignment of assignments) {
+          const clips: CreativePlan[] = [];
+          const preferredCastIds: string[] = [];
+          assignment.forEach((modeId, index) => {
+            const clip = planConcept(lib, {
+              seed: 11 + index,
+              history: [],
+              isModeAvailable: () => true,
+              fixedModeId: modeId,
+              preferredCastIds: [...preferredCastIds],
+            });
+            if ('error' in clip) throw new Error(clip.error);
+            clips.push(clip);
+            if (clip.castId) preferredCastIds.unshift(clip.castId);
+          });
+          const plan: CreativePlan = {
+            ...clips[0]!,
+            shotStructure: clips.length === 2 ? 'two-shot' : clips.length === 3 ? 'three-shot' : 'four-shot',
+            forcedMode: false,
+            montage: {
+              recipeId: recipe.id,
+              clips: clips.map((clip) => {
+                const script = lib.manifest.modes
+                  .find((mode) => mode.id === clip.modeId)!
+                  .scripts.find((s) => s.id === clip.scriptId)!;
+                expect(script.shotStructure).toBe('single');
+                return {
+                  modeId: clip.modeId,
+                  scriptId: clip.scriptId,
+                  sceneId: clip.sceneId,
+                  castId: clip.castId,
+                  lightingId: clip.lightingId,
+                  moodId: clip.moodId,
+                  window: script.montageWindow ?? lib.manifest.montage!.defaultWindow,
+                };
+              }),
+            },
+          };
+
+          const res = service.render({ ...args, concept: { plan } });
+          expect(res.errors, `recipe ${recipe.id}: ${assignment.join(' > ')}`).toEqual([]);
+          expect(res.concept?.checks.passed).toBe(true);
+          const parts = splitMontagePrompt(res.text, clips.length);
+          expect(parts).not.toBeNull();
+          parts!.forEach((part, index) => {
+            expect(part.length).toBeLessThanOrEqual(32000);
+            expect(part).not.toContain('HARD CUT');
+            if (assignment[index] === 'held-review') expect(part.startsWith(master)).toBe(true);
+          });
+          expect(service.render({ ...args, concept: { plan } }).text).toBe(res.text);
+          rendered += 1;
+        }
+      }
+      expect(rendered).toBeGreaterThan(5);
+    },
+  );
 });
