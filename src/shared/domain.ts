@@ -95,6 +95,7 @@ export interface Job {
   segment: number;
   /** Two-clip jobs: library-relative path of the downloaded clip A, set when the job moves on to clip B. */
   segmentAPath: string | null;
+  segmentClips?: SegmentClip[];
   /**
    * Concept-template jobs (`tshirt-concepts`): the creative plan the prompt was composed from (traceability +
    * anti-repeat). Regenerate copies it. null/absent for every other job.
@@ -103,6 +104,8 @@ export interface Job {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface SegmentClip { path: string; providerJobId: string | null; providerAssetId: string | null; sha256: string; }
 
 export interface Asset {
   id: string;

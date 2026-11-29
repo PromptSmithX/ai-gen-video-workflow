@@ -31,6 +31,7 @@ import {
   applyPresetPatches,
   type LoadedConceptLibrary,
 } from './concepts';
+import { splitMontagePrompt } from '@shared/prompt';
 import { parseFrontmatter, serializeFrontmatter } from './frontmatter';
 import { validatePrompt } from './quality';
 import { renderPrompt } from './renderer';
@@ -787,6 +788,14 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
     validatePrompt(text: string, maxChars: number) {
       return validatePrompt(text, maxChars);
+    },
+    validateClipPrompts(text: string, clips: number, maxChars: number): RenderedPrompt {
+      const parts = splitMontagePrompt(text, clips);
+      if (!parts) return { text, chars: 0, maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib?.manifest.version ?? 'unknown', isPlaceholder: loadedLib?.manifest.placeholder ?? true, quality: { passed: false, checks: [] }, errors: ['Montage prompt must contain every clip marker in order'] };
+      const rs = parts.map((p) => validatePrompt(p, maxChars));
+      const checks = rs[0]?.quality.checks.map((c) => ({...c, passed: rs.every((r) => r.quality.checks.find((x) => x.rule === c.rule)?.passed)})) ?? [];
+      const errors = rs.flatMap((r,i)=>r.errors.map((e)=>`${e} (clip ${i+1}/${clips})`));
+      return { text, chars: Math.max(...parts.map((p)=>p.length)), maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib?.manifest.version ?? 'unknown', isPlaceholder: loadedLib?.manifest.placeholder ?? true, quality: { passed: rs.every((r)=>r.quality.passed), checks }, errors };
     },
 
     saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary {

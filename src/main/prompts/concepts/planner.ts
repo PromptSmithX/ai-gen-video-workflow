@@ -17,6 +17,7 @@ export interface PlanConceptInput {
   isModeAvailable: (modeId: string) => boolean;
   multiShotShare?: number | null;
   isScriptAvailable?: (modeId: string, scriptId: string) => boolean;
+  fixedCastId?: string;
 }
 
 export type PlanConceptResult = CreativePlan | { error: string };
@@ -48,6 +49,21 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
   const recent = input.history
     .filter((p) => p.libraryId === manifest.id)
     .slice(0, manifest.antiRepeat.window);
+
+  if (manifest.montage && input.forceModeId === undefined && input.fixedModeId === undefined) {
+    const share = input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
+    const candidates = manifest.montage.recipes.filter((r) => r.weight > 0 && r.clips.every((slot) => slot.modes.some((id) => {
+      const m = manifest.modes.find((x) => x.id === id); return !!m && input.isModeAvailable(id) && (input.weights?.[id] ?? m.weight) > 0 && m.scripts.some((s) => s.shotStructure === 'single' && s.weight > 0 && (input.isScriptAvailable?.(id, s.id) ?? true));
+    })) && new Set(r.clips.flatMap((s) => s.modes)).size >= r.clips.length);
+    if (candidates.length && share > 0 && (share >= 100 || rng() * 100 < share)) {
+      const total = candidates.reduce((s, r) => s + r.weight, 0); let t = rng() * total; let recipe = candidates[0]!; for (const r of candidates) { t -= r.weight; if (t < 0) { recipe = r; break; } }
+      const used = new Set<string>(); const modes: string[] = [];
+      for (const slot of recipe.clips) { const cs = slot.modes.filter((id) => !used.has(id) && input.isModeAvailable(id) && (input.weights?.[id] ?? manifest.modes.find((m) => m.id === id)?.weight ?? 0) > 0); if (!cs.length) return planConcept(lib, { ...input, forceModeId: undefined, fixedModeId: undefined }); let tw = cs.reduce((s,id)=>s+(input.weights?.[id] ?? manifest.modes.find(m=>m.id===id)!.weight),0); let x=rng()*tw, pick=cs[0]!; for(const id of cs){x-=input.weights?.[id] ?? manifest.modes.find(m=>m.id===id)!.weight;if(x<0){pick=id;break;}} modes.push(pick); used.add(pick); }
+      const clips = []; let latestCast: string | undefined;
+      for (let i=0;i<modes.length;i++) { const p=planConcept(lib,{...input, seed:(input.seed + Math.imul(0x9e3779b9,i+1))>>>0, fixedModeId:modes[i], fixedCastId:latestCast}); if ('error' in p) return planConcept(lib,{...input,forceModeId:undefined,fixedModeId:undefined}); const script=manifest.modes.find(m=>m.id===p.modeId)!.scripts.find(s=>s.id===p.scriptId)!; clips.push({modeId:p.modeId,scriptId:p.scriptId,sceneId:p.sceneId,castId:p.castId,lightingId:p.lightingId,moodId:p.moodId,window:script.montageWindow ?? manifest.montage.defaultWindow}); if(p.castId) latestCast=p.castId; }
+      const first=clips[0]!; return {libraryId:manifest.id,libraryVersion:manifest.version,seed:input.seed,modeId:first.modeId,scriptId:first.scriptId,sceneId:first.sceneId,castId:first.castId,lightingId:first.lightingId,moodId:first.moodId,shotStructure:(`${clips.length}-shot` as ShotStructure),forcedMode:false,montage:{recipeId:recipe.id,clips}};
+    }
+  }
 
   // 2. Mode selection
   let selectedMode = manifest.modes[0]!;
@@ -140,7 +156,7 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
     const available = selectedMode.scripts.filter((s) => s.weight > 0 && scriptAvailable(s));
     const multi = available.filter((s) => s.shotStructure !== 'single');
     const single = available.filter((s) => s.shotStructure === 'single');
-    let candidates = available;
+    let candidates = manifest.montage ? single : available;
     const share = input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
     if (multi.length > 0 && single.length > 0) candidates = rng() * 100 < share ? multi : single;
     // 3a. Script by weight (all 0 -> first script)
@@ -207,8 +223,7 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
         chosenIds[kind] = null;
         chosenOptions[kind] = undefined;
       } else {
-        const pickedIdx = Math.floor(rng() * compatibleIds.length);
-        const pickedId = compatibleIds[pickedIdx]!;
+        const pickedId = kind === 'casts' && input.fixedCastId && compatibleIds.includes(input.fixedCastId) ? input.fixedCastId : compatibleIds[Math.floor(rng() * compatibleIds.length)]!;
         chosenIds[kind] = pickedId;
         chosenOptions[kind] = getOption(kind, pickedId);
       }

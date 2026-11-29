@@ -35,6 +35,10 @@ export const SHOT_STRUCTURES = ['single', 'two-shot', 'three-shot', 'four-shot']
 export type ShotStructure = (typeof SHOT_STRUCTURES)[number];
 export const SHOT_COUNTS: Record<ShotStructure, number> = { single: 1, 'two-shot': 2, 'three-shot': 3, 'four-shot': 4 };
 export function isMultiShot(s: ShotStructure): boolean { return s !== 'single'; }
+export const MONTAGE_MIN_CLIPS = 2;
+export const MONTAGE_MAX_CLIPS = 4;
+export const ConceptMontageWindowSchema = z.object({ from: z.number().min(0).max(60), to: z.number().min(0).max(60) }).refine((w) => w.to - w.from >= 1);
+export type ConceptMontageWindow = z.infer<typeof ConceptMontageWindowSchema>;
 
 /** Relative artwork / continuity risk of a mode; informational (Admin). */
 export const CONCEPT_RISKS = ['low', 'medium', 'high'] as const;
@@ -63,6 +67,8 @@ export const ConceptPresetPatchSchema = z.discriminatedUnion('op', [
 export type ConceptPresetPatch = z.infer<typeof ConceptPresetPatchSchema>;
 export const ConceptExtraLocationSchema = z.object({ sceneId: ConceptIdSchema, lightingId: ConceptIdSchema.nullable() });
 export type ConceptExtraLocation = z.infer<typeof ConceptExtraLocationSchema>;
+export const ConceptMontageClipSchema = z.object({ modeId: ConceptIdSchema, scriptId: ConceptIdSchema, sceneId: ConceptIdSchema.nullable(), castId: ConceptIdSchema.nullable(), lightingId: ConceptIdSchema.nullable(), moodId: ConceptIdSchema.nullable(), window: ConceptMontageWindowSchema });
+export type ConceptMontageClip = z.infer<typeof ConceptMontageClipSchema>;
 export interface ConceptShotMixSummary { defaultShare: number; share: number; }
 
 /** Admin weight overrides: mode id → weight (0 = disabled). Modes missing here keep their library weight. */
@@ -86,6 +92,7 @@ export const CreativePlanSchema = z.object({
   /** True when an admin forced the mode for testing: weights and anti-repeat were skipped for the mode pick. */
   forcedMode: z.boolean(),
   extraLocations: z.array(ConceptExtraLocationSchema).max(1).optional(),
+  montage: z.object({ recipeId: ConceptIdSchema, clips: z.array(ConceptMontageClipSchema).min(2).max(4) }).optional(),
 });
 export type CreativePlan = z.infer<typeof CreativePlanSchema>;
 
@@ -99,6 +106,7 @@ export interface CreativePlanLabels {
   mood: string | null;
   shots?: string;
   extraScenes?: string[];
+  clips?: Array<{ mode: string; script: string; scene: string | null; cast: string | null }>;
 }
 
 export interface ConceptDescription {
@@ -117,7 +125,11 @@ export type ConceptCheckId =
   | 'shot_structure_allowed'
   | 'no_forbidden_phrases'
   | 'within_length'
-  | 'quality_passed';
+  | 'quality_passed'
+  | 'montage_valid';
+  
+  
+  
 
 export interface ConceptCheck {
   id: ConceptCheckId;
@@ -134,6 +146,7 @@ export interface ConceptCheckReport {
 export interface ConceptView extends ConceptDescription {
   plan: CreativePlan;
   checks: ConceptCheckReport;
+  clipChars?: number[];
 }
 
 /** A mode as listed for the template picker and Admin (`PromptTemplateSummary.conceptModes`). */
@@ -175,8 +188,12 @@ export const ConceptScriptSchema = z.object({
   shotStructure: z.enum(SHOT_STRUCTURES),
   locations: z.union([z.literal(1), z.literal(2)]).optional(),
   presetPatches: z.array(ConceptPresetPatchSchema).max(20).optional(),
+  montageWindow: ConceptMontageWindowSchema.optional(),
 });
 export type ConceptScript = z.infer<typeof ConceptScriptSchema>;
+
+export const ConceptMontageRecipeSchema = z.object({ id: ConceptIdSchema, label: z.string().min(1).max(100), weight: z.number().min(0).max(1000), clips: z.array(z.object({ modes: z.array(ConceptIdSchema).min(1).max(20) })).min(2).max(4) });
+export type ConceptMontageRecipe = z.infer<typeof ConceptMontageRecipeSchema>;
 
 export const ConceptModeSchema = z
   .object({
@@ -246,6 +263,7 @@ export const ConceptLibraryManifestSchema = z.object({
   blocks: z.object({ core: ConceptFileSchema, negatives: ConceptFileSchema, output: ConceptFileSchema, outputMultiShot: ConceptFileSchema.optional() }),
   shotMix: z.object({ multiShotShare: z.number().int().min(0).max(100) }).optional(),
   shotForbiddenPhrases: z.object({ single: z.array(z.string().min(1).max(200)).max(50).default([]), multi: z.array(z.string().min(1).max(200)).max(50).default([]) }).optional(),
+  montage: z.object({ sourceSeconds: z.number().positive().max(60), defaultWindow: ConceptMontageWindowSchema, recipes: z.array(ConceptMontageRecipeSchema).min(1).max(20) }).optional(),
   /** Heading lines the composer puts above the option texts of blocks C, D and E. */
   sections: z.object({
     mood: z.string().min(1).max(200),
@@ -265,3 +283,11 @@ export const ConceptLibraryManifestSchema = z.object({
   modes: z.array(ConceptModeSchema).min(1).max(20),
 });
 export type ConceptLibraryManifest = z.infer<typeof ConceptLibraryManifestSchema>;
+
+
+export function isMontagePlan(plan: CreativePlan): boolean { return (plan.montage?.clips.length ?? 0) >= MONTAGE_MIN_CLIPS; }
+export function montageClipPlan(plan: CreativePlan, index: number): CreativePlan {
+  const c = plan.montage?.clips[index];
+  if (!c) throw new Error('Montage clip index out of range');
+  return { libraryId: plan.libraryId, libraryVersion: plan.libraryVersion, seed: plan.seed, modeId: c.modeId, scriptId: c.scriptId, sceneId: c.sceneId, castId: c.castId, lightingId: c.lightingId, moodId: c.moodId, shotStructure: 'single', forcedMode: false };
+}

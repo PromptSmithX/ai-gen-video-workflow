@@ -6,6 +6,18 @@ import type { ConceptModeSummary, ConceptView } from './concepts';
  * Default for PROMPT_MAX_CHARS and the size cap of every IPC field that carries prompt text.
  */
 export const PROMPT_TEXT_MAX_CHARS = 32000;
+export const MONTAGE_PROMPT_MAX_CHARS = 4 * PROMPT_TEXT_MAX_CHARS + 1000;
+export function montageClipMarker(n: number, total: number): string { return `===== CLIP ${n}/${total} =====`; }
+export function joinMontagePrompt(parts: string[]): string { return parts.map((p, i) => `${montageClipMarker(i + 1, parts.length)}\n\n${p.trim()}`).join('\n\n'); }
+export function splitMontagePrompt(text: string, expected: number): string[] | null {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const re = /^===== CLIP (\d+)\/(\d+) =====$/;
+  const markers = lines.map((l, i) => ({ m: l.trim().match(re), i })).filter((x) => x.m);
+  if (markers.length !== expected || markers[0]!.i > 0 && lines.slice(0, markers[0]!.i).some((l) => l.trim())) return null;
+  const out: string[] = [];
+  for (let i = 0; i < markers.length; i++) { const m = markers[i]!.m!; if (Number(m[1]) !== i + 1 || Number(m[2]) !== expected) return null; const end = markers[i + 1]?.i ?? lines.length; const part = lines.slice(markers[i]!.i + 1, end).join('\n').trim(); if (!part) return null; out.push(part); }
+  return out;
+}
 
 /** Allowed template variables. Unknown `{{x}}` placeholders are a validation error. */
 export const PROMPT_VARIABLES = [

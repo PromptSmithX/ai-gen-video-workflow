@@ -1,6 +1,6 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { CreativePlanSchema, type CreativePlan } from '@shared/concepts';
-import type { Job } from '@shared/domain';
+import type { Job, SegmentClip } from '@shared/domain';
 import { PodError, type ErrorCode } from '@shared/errors';
 import { canTransition, type JobState } from '@shared/job-state';
 import type { JobFilter, JobPatch, JobRepository, NewJob } from '@shared/services';
@@ -35,6 +35,7 @@ interface JobRow {
   safe_error_message: string | null;
   segment: number | null;
   segment_a_path: string | null;
+  segment_clips_json: string | null;
   creative_mode: string | null;
   creative_plan_json: string | null;
   created_at: string;
@@ -55,6 +56,8 @@ function mapRow(row: JobRow): Job {
     }
   }
 
+  let segmentClips: Job['segmentClips'] = [];
+  try { const raw = row.segment_clips_json ? JSON.parse(row.segment_clips_json) : []; if (Array.isArray(raw)) segmentClips = raw.filter((x): x is SegmentClip => x && typeof x.path === 'string' && typeof x.sha256 === 'string' && ('providerJobId' in x) && ('providerAssetId' in x)); } catch { /* invalid JSON */ }
   return {
     id: row.id,
     productId: row.product_id,
@@ -83,6 +86,7 @@ function mapRow(row: JobRow): Job {
     safeErrorMessage: row.safe_error_message ?? null,
     segment: row.segment ?? 0,
     segmentAPath: row.segment_a_path ?? null,
+    segmentClips,
     creativePlan,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -98,6 +102,7 @@ function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknow
     setClauses.push('segment_a_path = ?');
     params.push(patch.segmentAPath ?? null);
   }
+  if ('segmentClips' in patch) { const clips = patch.segmentClips as Job['segmentClips'] | undefined; setClauses.push('segment_clips_json = ?'); params.push(clips?.length ? JSON.stringify(clips) : null); }
 }
 
 export class SqliteJobRepository implements JobRepository {

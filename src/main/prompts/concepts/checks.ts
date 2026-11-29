@@ -27,6 +27,7 @@ const CHECK_LABELS: Record<ConceptCheckId, string> = {
   no_forbidden_phrases: 'No forbidden phrases or wording from other modes',
   within_length: 'Prompt length is within character limit',
   quality_passed: 'Prompt passes all quality assurance checks',
+  montage_valid: 'Montage clips match the library recipe',
 };
 
 function sharesTag(a: ConceptOption, b: ConceptOption, tags: string[]): boolean {
