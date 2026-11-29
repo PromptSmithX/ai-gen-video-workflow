@@ -940,6 +940,16 @@ describe('CreateVideo Screen', () => {
       expect(screen.getByText('Moody')).toBeDefined();
     });
 
+    it('shows the shots label and A -> B scenes on the concept card', async () => {
+      mockPromptPreview.mockImplementation(async (input) => ({ ok: true, data: { text: 'Rendered', chars: 8, maxChars: 4000, templateId: input.templateId, templateVersion: 'v1', isPlaceholder: false, concept: { summary: 'Multi concept', labels: { mode: 'Flat Lay', script: 'Multi', scene: 'Bedroom', extraScenes: ['Patio'], shots: '3 shots', cast: 'Hands only', lighting: 'Soft daylight', mood: 'Moody' }, plan: { libraryId: 'tshirt-concepts', libraryVersion: 'v1', seed: 1, modeId: 'flat-lay', scriptId: 'multi', sceneId: 'bedroom', castId: 'hands-only', lightingId: 'soft-daylight', moodId: 'moody', shotStructure: 'three-shot', forcedMode: false }, checks: { passed: true, checks: [] } }, quality: { passed: true, checks: [] }, errors: [] } }));
+      render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+      await waitFor(() => expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined());
+      fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+      fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-003' } });
+      await waitFor(() => expect(screen.getByText('3 shots')).toBeDefined());
+      expect(screen.getByText('Bedroom → Patio')).toBeDefined();
+    });
+
     it('New concept calls preview again with a different conceptSeed; typing SKU keeps same seed', async () => {
       render(<CreateVideo providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
 

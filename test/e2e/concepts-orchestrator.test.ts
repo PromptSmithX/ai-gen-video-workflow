@@ -658,6 +658,16 @@ No fake claims, ratings, or badges.`;
       container.orchestrator.stop();
       container.db.close();
     });
+
+    it('conceptMultiShotShare round-trips through updateSettings / getEffectiveAdminSettings and reaches setConceptMultiShotShare, at startup and after the update', async () => {
+      const container = createAppContainer({ appPath: path.resolve('.'), userData: tempRoot, documents: tempRoot, isPackaged: false });
+      expect(container.getEffectiveAdminSettings().conceptMultiShotShare).toBeNull();
+      const updated = await container.updateSettings({ conceptMultiShotShare: 37 });
+      expect(updated.conceptMultiShotShare).toBe(37);
+      expect(container.getEffectiveAdminSettings().conceptMultiShotShare).toBe(37);
+      expect(container.prompts.listTemplates().find((t) => t.id === CONCEPT_TEMPLATE_ID)?.conceptShotMix?.share).toBe(37);
+      container.orchestrator.stop(); container.db.close();
+    });
   });
 
   // ---------------------------------------------------------------------------------------------------------------
