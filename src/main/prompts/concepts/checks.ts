@@ -5,6 +5,7 @@ import {
   type ConceptOption,
   type ConceptOptionKind,
   type CreativePlan,
+  montageClipPlan,
 } from '@shared/concepts';
 import type { QualityReport } from '@shared/prompt';
 import type { LoadedConceptLibrary } from './library';
@@ -60,6 +61,34 @@ export function validatePlanStructure(
   isScriptAvailable: (modeId: string, scriptId: string) => boolean = () => true,
 ): ConceptCheck[] {
   const { manifest } = lib;
+
+  if (plan.montage) {
+    const recipe = manifest.montage?.recipes.find((item) => item.id === plan.montage?.recipeId);
+    const count = plan.montage.clips.length;
+    let montageValid = Boolean(recipe && recipe.clips.length === count);
+    if (recipe) {
+      const modes = new Set<string>();
+      for (let index = 0; index < count; index += 1) {
+        const clip = plan.montage.clips[index]!;
+        const slot = recipe.clips[index];
+        const mode = manifest.modes.find((item) => item.id === clip.modeId);
+        const script = mode?.scripts.find((item) => item.id === clip.scriptId);
+        const expectedWindow = script && manifest.montage ? script.montageWindow ?? manifest.montage.defaultWindow : null;
+        if (!slot || !slot.modes.includes(clip.modeId) || modes.has(clip.modeId) || !mode || !script || script.shotStructure !== 'single' || !isScriptAvailable(clip.modeId, clip.scriptId) || !expectedWindow || clip.window.from !== expectedWindow.from || clip.window.to !== expectedWindow.to) {
+          montageValid = false;
+        }
+        modes.add(clip.modeId);
+      }
+      const first = plan.montage.clips[0];
+      montageValid = montageValid && Boolean(first && plan.modeId === first.modeId && plan.scriptId === first.scriptId && plan.sceneId === first.sceneId && plan.castId === first.castId && plan.lightingId === first.lightingId && plan.moodId === first.moodId && plan.shotStructure === ({ 2: 'two-shot', 3: 'three-shot', 4: 'four-shot' } as Record<number, string>)[count]);
+    }
+    const merged = plan.montage.clips.map((_, index) => validatePlanStructure(lib, montageClipPlan(plan, index), isModeAvailable, isScriptAvailable));
+    const ids: ConceptCheckId[] = ['library_matches', 'mode_available', 'script_in_mode', 'options_allowed', 'options_compatible', 'shot_structure_allowed'];
+    return [
+      ...ids.map((id) => ({ id, label: CHECK_LABELS[id], passed: merged.every((checks) => checks.find((check) => check.id === id)?.passed ?? false) })),
+      { id: 'montage_valid', label: CHECK_LABELS.montage_valid, passed: montageValid },
+    ];
+  }
 
   // 1. library_matches
   const libraryMatches = plan.libraryId === manifest.id && plan.libraryVersion === manifest.version;
@@ -171,6 +200,20 @@ export function checkConceptPlan(
 ): ConceptCheckReport {
   const { manifest } = lib;
   const structureChecks = validatePlanStructure(lib, plan, opts.isModeAvailable, opts.isScriptAvailable);
+
+  if (plan.montage) {
+    const parts = opts.text.split(/===== CLIP \d+\/\d+ =====/).slice(1).map((part) => part.trim());
+    const clipReports = plan.montage.clips.map((_, index) => checkConceptPlan(lib, montageClipPlan(plan, index), {
+      ...opts,
+      text: parts[index] ?? '',
+    }));
+    const ids: ConceptCheckId[] = ['no_forbidden_phrases', 'within_length', 'quality_passed'];
+    const checks = [
+      ...structureChecks,
+      ...ids.map((id) => ({ id, label: CHECK_LABELS[id], passed: clipReports.every((report) => report.checks.find((check) => check.id === id)?.passed ?? false) })),
+    ];
+    return { passed: checks.every((check) => check.passed), checks };
+  }
 
   const mode = manifest.modes.find((m) => m.id === plan.modeId);
 

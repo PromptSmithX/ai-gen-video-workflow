@@ -35,7 +35,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows).toHaveLength(4);
+      expect(rows).toHaveLength(5);
       expect(rows[0]?.version).toBe(1);
       expect(rows[0]?.name).toBe('initial_schema');
       expect(rows[1]?.version).toBe(2);
@@ -54,7 +54,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows2).toHaveLength(4);
+      expect(rows2).toHaveLength(5);
       expect(rows2[0]?.version).toBe(1);
       expect(rows2[1]?.version).toBe(2);
       expect(rows2[2]?.version).toBe(3);
@@ -211,7 +211,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(migRows).toHaveLength(4);
+      expect(migRows).toHaveLength(5);
       expect(migRows[1]?.version).toBe(2);
       expect(migRows[1]?.name).toBe('assets_interior_artwork_role');
 

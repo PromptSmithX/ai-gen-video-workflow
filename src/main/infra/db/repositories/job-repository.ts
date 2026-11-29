@@ -57,7 +57,22 @@ function mapRow(row: JobRow): Job {
   }
 
   let segmentClips: Job['segmentClips'] = [];
-  try { const raw = row.segment_clips_json ? JSON.parse(row.segment_clips_json) : []; if (Array.isArray(raw)) segmentClips = raw.filter((x): x is SegmentClip => x && typeof x.path === 'string' && typeof x.sha256 === 'string' && ('providerJobId' in x) && ('providerAssetId' in x)); } catch { /* invalid JSON */ }
+  try {
+    const raw = row.segment_clips_json ? JSON.parse(row.segment_clips_json) : [];
+    if (Array.isArray(raw)) {
+      segmentClips = raw.filter((x): x is SegmentClip =>
+        Boolean(
+          x &&
+            typeof x.path === 'string' &&
+            typeof x.sha256 === 'string' &&
+            (typeof x.providerJobId === 'string' || x.providerJobId === null) &&
+            (typeof x.providerAssetId === 'string' || x.providerAssetId === null),
+        ),
+      );
+    }
+  } catch {
+    // Invalid JSON maps to an empty clip list.
+  }
   return {
     id: row.id,
     productId: row.product_id,
@@ -102,7 +117,11 @@ function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknow
     setClauses.push('segment_a_path = ?');
     params.push(patch.segmentAPath ?? null);
   }
-  if ('segmentClips' in patch) { const clips = patch.segmentClips as Job['segmentClips'] | undefined; setClauses.push('segment_clips_json = ?'); params.push(clips?.length ? JSON.stringify(clips) : null); }
+  if ('segmentClips' in patch) {
+    const clips = patch.segmentClips as Job['segmentClips'] | undefined;
+    setClauses.push('segment_clips_json = ?');
+    params.push(clips?.length ? JSON.stringify(clips) : null);
+  }
 }
 
 export class SqliteJobRepository implements JobRepository {

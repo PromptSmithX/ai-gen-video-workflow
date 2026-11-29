@@ -69,7 +69,7 @@ export const ConceptExtraLocationSchema = z.object({ sceneId: ConceptIdSchema, l
 export type ConceptExtraLocation = z.infer<typeof ConceptExtraLocationSchema>;
 export const ConceptMontageClipSchema = z.object({ modeId: ConceptIdSchema, scriptId: ConceptIdSchema, sceneId: ConceptIdSchema.nullable(), castId: ConceptIdSchema.nullable(), lightingId: ConceptIdSchema.nullable(), moodId: ConceptIdSchema.nullable(), window: ConceptMontageWindowSchema });
 export type ConceptMontageClip = z.infer<typeof ConceptMontageClipSchema>;
-export interface ConceptShotMixSummary { defaultShare: number; share: number; }
+export interface ConceptShotMixSummary { defaultShare: number; share: number; montage: boolean; }
 
 /** Admin weight overrides: mode id → weight (0 = disabled). Modes missing here keep their library weight. */
 export const ConceptWeightsSchema = z.record(ConceptIdSchema, z.number().min(0).max(1000));

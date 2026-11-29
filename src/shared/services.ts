@@ -63,6 +63,7 @@ export type JobPatch = Partial<
     | 'reviewStatus'
     | 'segment'
     | 'segmentAPath'
+    | 'segmentClips'
   >
 >;
 

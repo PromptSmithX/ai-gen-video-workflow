@@ -9,10 +9,13 @@ import {
   type ConceptModeSummary,
   type ConceptWeights,
   type CreativePlan,
+  isMontagePlan,
+  montageClipPlan,
 } from '@shared/concepts';
 import {
   CALENDAR_AI_TEMPLATE_ID,
   CALENDAR_TWO_CLIP_TEMPLATE_ID,
+  joinMontagePrompt,
   type PromptTemplate,
   type PromptTemplateSummary,
   type RenderedPrompt,
@@ -78,6 +81,14 @@ function persistDefaultSelection(adminDir: string, id: string, version: string):
 
 function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weights: ConceptWeights | null, share?: number | null): string {
   const lines: string[] = [manifest.title, manifest.version, `Multi-shot share: ${share ?? manifest.shotMix?.multiShotShare ?? 0}%`];
+  if (manifest.montage) {
+    lines.push(`Montage source seconds: ${manifest.montage.sourceSeconds}`);
+    lines.push(`Montage default window: ${manifest.montage.defaultWindow.from}-${manifest.montage.defaultWindow.to}`);
+    for (const recipe of manifest.montage.recipes) {
+      lines.push(`Montage recipe ${recipe.id} · ${recipe.label} · weight: ${recipe.weight}`);
+      recipe.clips.forEach((slot, index) => lines.push(`  clip ${index + 1}: ${slot.modes.join(', ')}`));
+    }
+  }
 
   for (const mode of manifest.modes) {
     const effectiveWeight = weights?.[mode.id] ?? mode.weight;
@@ -393,6 +404,24 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
   evaluatePatchAvailability();
 
+  const renderConceptPlan = (args: RenderArgs, plan: CreativePlan): RenderedPrompt => {
+    if (!isMontagePlan(plan)) {
+      const body = composeConceptBody(loadedLib!, plan, getPresetBody(plan.modeId));
+      const rendered = renderPrompt({ templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, templateBody: body, isPlaceholder: loadedLib!.manifest.placeholder, variables: args.variables, categorySnippet: loadCategorySnippet(args.categoryGroup), maxChars: args.maxChars, supportsDuration: args.supportsDuration, supportsAspectRatio: args.supportsAspectRatio });
+      const checks = checkConceptPlan(loadedLib!, plan, { text: rendered.text, maxChars: args.maxChars, quality: rendered.quality, isModeAvailable, isScriptAvailable });
+      return { ...rendered, concept: { plan, ...describePlan(loadedLib!, plan), checks } };
+    }
+    const clips = plan.montage!.clips.map((_, index) => {
+      const clipPlan = montageClipPlan(plan, index);
+      const body = composeConceptBody(loadedLib!, clipPlan, getPresetBody(clipPlan.modeId));
+      return renderPrompt({ templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, templateBody: body, isPlaceholder: loadedLib!.manifest.placeholder, variables: args.variables, categorySnippet: loadCategorySnippet(args.categoryGroup), maxChars: args.maxChars, supportsDuration: args.supportsDuration, supportsAspectRatio: args.supportsAspectRatio });
+    });
+    const text = joinMontagePrompt(clips.map((clip) => clip.text));
+    const checks = checkConceptPlan(loadedLib!, plan, { text, maxChars: args.maxChars, quality: { passed: clips.every((clip) => clip.quality.passed), checks: clips[0]?.quality.checks.map((check) => ({ ...check, passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false) })) ?? [] }, isModeAvailable, isScriptAvailable });
+    const errors = clips.flatMap((clip, index) => clip.errors.map((error) => `${error} (clip ${index + 1}/${clips.length})`));
+    return { text, chars: Math.max(...clips.map((clip) => clip.chars)), maxChars: args.maxChars, templateId: CONCEPT_TEMPLATE_ID, templateVersion: loadedLib!.manifest.version, isPlaceholder: loadedLib!.manifest.placeholder, quality: { passed: clips.every((clip) => clip.quality.passed), checks: clips[0]?.quality.checks.map((check) => ({ ...check, passed: clips.every((clip) => clip.quality.checks.find((item) => item.rule === check.rule)?.passed ?? false) })) ?? [] }, errors, concept: { plan, ...describePlan(loadedLib!, plan), checks, clipChars: clips.map((clip) => clip.chars) } };
+  };
+
   return {
     get companyFileWarning() {
       return companyFileWarning;
@@ -444,7 +473,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
           conceptModes,
-          conceptShotMix: { defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0, share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0 },
+          conceptShotMix: { defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0, share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0, montage: Boolean(loadedLib.manifest.montage) },
         });
       }
 
@@ -546,6 +575,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             };
           }
 
+          if (isMontagePlan(plan)) {
+            return renderConceptPlan(args, plan);
+          }
+
           // Plan is supplied and valid: compose and render directly, never re-plan.
           const presetBody = getPresetBody(plan.modeId);
           const body = composeConceptBody(loadedLib, plan, presetBody);
@@ -619,6 +652,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         }
 
         let currentPlan = planResult;
+        if (isMontagePlan(currentPlan)) {
+          return renderConceptPlan(args, currentPlan);
+        }
         const body = composeConceptBody(loadedLib, currentPlan, getPresetBody(currentPlan.modeId));
         const categorySnippet = loadCategorySnippet(args.categoryGroup);
 

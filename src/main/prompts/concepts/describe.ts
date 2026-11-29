@@ -7,6 +7,30 @@ import type { LoadedConceptLibrary } from './library';
  */
 export function describePlan(lib: LoadedConceptLibrary, plan: CreativePlan): ConceptDescription {
   const { manifest } = lib;
+  if (plan.montage) {
+    const clips = plan.montage.clips.map((clip) => {
+      const mode = manifest.modes.find((item) => item.id === clip.modeId);
+      const script = mode?.scripts.find((item) => item.id === clip.scriptId);
+      return {
+        mode: mode?.label ?? clip.modeId,
+        script: script?.label ?? clip.scriptId,
+        scene: clip.sceneId ? manifest.options.scenes.find((item) => item.id === clip.sceneId)?.label ?? clip.sceneId : null,
+        cast: clip.castId ? manifest.options.casts.find((item) => item.id === clip.castId)?.label ?? clip.castId : null,
+      };
+    });
+    const labels: CreativePlanLabels = {
+      mode: clips[0]?.mode ?? plan.modeId,
+      script: clips[0]?.script ?? plan.scriptId,
+      scene: clips[0]?.scene ?? null,
+      cast: clips[0]?.cast ?? null,
+      lighting: plan.lightingId,
+      mood: plan.moodId,
+      shots: `${clips.length} clips`,
+      clips,
+    };
+    const firstCast = clips.find((clip) => clip.cast)?.cast;
+    return { summary: ['Montage', `${clips.length} clips`, clips.map((clip) => clip.mode).join(' → '), firstCast].filter(Boolean).join(' · '), labels };
+  }
   const mode = manifest.modes.find((m) => m.id === plan.modeId);
   const script = mode?.scripts.find((s) => s.id === plan.scriptId);
 
