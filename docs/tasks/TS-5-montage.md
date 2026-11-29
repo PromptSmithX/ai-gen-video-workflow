@@ -130,7 +130,7 @@ The Muse provider and its payload stay untouched: one prompt plus one image per 
 
 ## 2. Planner (`planner.ts`)
 
-`PlanConceptInput` gains `fixedCastId?: string`.
+`PlanConceptInput` gains `preferredCastIds?: string[]`.
 
 **Montage draw.** This is the first step of `planConcept`, before the mode selection. It runs only when
 `manifest.montage` is defined and both `forceModeId` and `fixedModeId` are undefined.
@@ -153,10 +153,12 @@ The Muse provider and its payload stay untouched: one prompt plus one image per 
       by effective weight times the existing anti-repeat penalties: one `rng()` call per slot. If a slot has no
       candidate left, abandon the montage and continue with the normal flow on the same `rng`.
    3. **Clip plans.** For each clip `i` (0-based), call `planConcept(lib, { ...input, seed, forceModeId: undefined,
-      fixedModeId, fixedCastId })` with:
+      fixedModeId, preferredCastIds })` with:
       - `seed` = `(input.seed + Math.imul(0x9e3779b9, i + 1)) >>> 0`;
       - `fixedModeId` = the slot's mode;
-      - `fixedCastId` = the cast of the latest earlier clip that has a non-null cast, if any.
+      - `preferredCastIds` = the non-null casts of the earlier clips, nearest clip first. For example, after
+        `held-review` (woman) and `detail-tour` (hands-only) it is `['hands-only', 'woman']`, so a `try-on` clip, which
+        does not allow hands-only, still gets the woman.
 
       An error abandons the montage: continue with the normal flow on the same `rng`.
    4. **Window.** `window = script.montageWindow ?? manifest.montage.defaultWindow`, using the clip's script.
@@ -172,8 +174,8 @@ The Muse provider and its payload stay untouched: one prompt plus one image per 
 candidates are the mode's single scripts, and no `rng()` is consumed for the class. Libraries without `montage` keep
 the TS-4 behaviour exactly.
 
-**`fixedCastId`.** In the cast step of `drawOptions`, if `fixedCastId` is among the compatible cast ids, choose it
-**without** calling `rng()`. Otherwise draw as today.
+**`preferredCastIds`.** In the cast step of `drawOptions`, choose the first id of `preferredCastIds` that is among
+the compatible cast ids, **without** calling `rng()`. If none is, draw as today.
 
 ## 3. Loader (`library.ts`)
 
@@ -420,7 +422,9 @@ such as `expect(true)` or comparing a value with itself.
 - `it('share 0: no plan is a montage and every script is single')`
 - `it('the montage rate over 5,000 seeds is the share ±3 % at 30 and 70')`
 - `it('the same seed and history give the same montage plan, clip by clip')`
-- `it('a clip uses the cast of the latest earlier clip when its mode allows it')`
+- `it('a clip reuses the cast of the nearest earlier clip whose cast its mode allows')`. Include the case
+  held-review (woman), then detail-tour (hands-only), then try-on, which must be woman. Use a recipe built with
+  `makeMontageFixtureLibrary({ recipes })`.
 - `it('a forced or fixed mode never plans a montage')`
 - `it('a mode with admin weight 0 never appears; a recipe left without a candidate is never used')`
 - `it('a recipe whose slots cannot get distinct modes is never used')`
