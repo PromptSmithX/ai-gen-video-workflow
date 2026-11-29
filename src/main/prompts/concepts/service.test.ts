@@ -9,6 +9,28 @@ import { loadConceptLibrary } from './library';
 
 const PLACEHOLDER_DIR = path.resolve(__dirname, '../../../../prompts/concepts/tshirt');
 
+function makePresetFixture(root: string, changed = false) {
+  const libDir = path.join(root, 'library');
+  fs.cpSync(PLACEHOLDER_DIR, libDir, { recursive: true });
+  const masterPath = path.join(root, 'master.md');
+  fs.writeFileSync(masterPath, `---\nid: tshirt-review\nversion: v3\ntitle: Test master\n---\n\nLINE ONE\nLINE TWO${changed ? ' CHANGED' : ''}\n## TAIL\ntail text\n`, 'utf8');
+  const manifestPath = path.join(libDir, 'library.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { modes: Array<Record<string, unknown>> };
+  const held = manifest.modes.find((m) => m.id === 'held-review')!;
+  delete held.block;
+  held.preset = { templateId: 'tshirt-review', variation: 'variation.md' };
+  held.shotStructures = ['single', 'three-shot'];
+  held.scripts = [held.scripts instanceof Array ? held.scripts[0] : null, { id: 'multi-held', label: 'Multi held', weight: 1, shotStructure: 'three-shot', locations: 2, presetPatches: [{ op: 'replaceLine', find: 'LINE TWO', replace: 'LINE TWO PATCHED' }, { op: 'replaceToEnd', fromLine: '## TAIL', file: 'scripts/held-review/multi.md' }] }];
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest), 'utf8');
+  fs.writeFileSync(path.join(libDir, 'variation.md'), 'variation', 'utf8');
+  fs.writeFileSync(path.join(libDir, 'scripts/held-review/multi.md'), 'NEW TAIL', 'utf8');
+  return { libDir, masterPath };
+}
+
+function renderArgs(plan: CreativePlan) {
+  return { templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: { sku: 'X', product_category: 'apparel', product_name: 'Tee' }, concept: { plan } } as const;
+}
+
 describe('concepts service integration', () => {
   let tempBaseDir: string;
   let builtinDir: string;
@@ -80,6 +102,23 @@ describe('concepts service integration', () => {
     expect(tmpl.body).toContain('Edit the library files, not this text.');
   });
 
+  it('applies the effective multi-shot share to template summary and overview', () => {
+    const service = createPromptService({ builtinDir, adminDir, conceptLibraryDir: PLACEHOLDER_DIR });
+    service.setConceptMultiShotShare(23);
+    const summary = service.listTemplates().find((t) => t.id === 'tshirt-concepts')!;
+    expect(summary.conceptShotMix).toEqual({ defaultShare: 70, share: 23 });
+    expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 23%');
+    service.setConceptMultiShotShare(null);
+    expect(service.getTemplate('tshirt-concepts').body).toContain('Multi-shot share: 70%');
+  });
+
+  it('renders the patched held-review script with both patches applied', () => { const f = makePresetFixture(tempBaseDir); const s = createPromptService({ builtinDir, adminDir, companyMasterPath: f.masterPath, conceptLibraryDir: f.libDir }); const p: CreativePlan = { libraryId: 'tshirt-concepts', libraryVersion: 'placeholder-v2', seed: 1, modeId: 'held-review', scriptId: 'multi-held', sceneId: 'bedroom', castId: 'woman', lightingId: null, moodId: null, shotStructure: 'three-shot', forcedMode: false, extraLocations: [{ sceneId: 'living-room', lightingId: null }] }; const r = s.render(renderArgs(p)); expect(r.text).toContain('LINE TWO PATCHED'); expect(r.text).toContain('NEW TAIL'); expect(r.text).not.toContain('tail text'); });
+  it('renders the unpatched held-review script byte-identically to before', () => { const f = makePresetFixture(tempBaseDir); const s = createPromptService({ builtinDir, adminDir, companyMasterPath: f.masterPath, conceptLibraryDir: f.libDir }); const p: CreativePlan = { libraryId: 'tshirt-concepts', libraryVersion: 'placeholder-v2', seed: 1, modeId: 'held-review', scriptId: 'held-basic', sceneId: 'bedroom', castId: 'woman', lightingId: null, moodId: null, shotStructure: 'single', forcedMode: false }; const r = s.render(renderArgs(p)); expect(r.text).toContain('LINE ONE\nLINE TWO\n## TAIL\ntail text'); });
+  it('disables only the patched script and sets the warning when the preset no longer matches', () => { const f = makePresetFixture(tempBaseDir, true); const s = createPromptService({ builtinDir, adminDir, companyMasterPath: f.masterPath, conceptLibraryDir: f.libDir }); const t = s.listTemplates().find((x) => x.id === 'tshirt-concepts')!; expect(t.conceptModes?.find((m) => m.id === 'held-review')?.available).toBe(true); for (let seed = 0; seed < 200; seed++) { const r = s.render({ ...renderArgs({} as CreativePlan), concept: { seed, forceModeId: 'held-review' } }); expect(r.concept?.plan.scriptId).toBe('held-basic'); } expect(s.conceptLibraryWarning).toBe('A multi-shot script was disabled because its preset text changed'); });
+  it('re-evaluates patch availability after saveTemplateVersion changes the preset body', () => { const f = makePresetFixture(tempBaseDir); const s = createPromptService({ builtinDir, adminDir, companyMasterPath: f.masterPath, conceptLibraryDir: f.libDir }); const added = s.saveTemplateVersion({ id: 'tshirt-review', body: 'NO MATCH' }); s.setDefault('tshirt-review', added.version); const p: CreativePlan = { libraryId: 'tshirt-concepts', libraryVersion: 'placeholder-v2', seed: 1, modeId: 'held-review', scriptId: 'multi-held', sceneId: 'bedroom', castId: 'woman', lightingId: null, moodId: null, shotStructure: 'three-shot', forcedMode: false }; const r = s.render(renderArgs(p)); expect(r.concept?.checks.checks.find((c) => c.id === 'script_in_mode')?.passed).toBe(false); });
+  it('composes LOCATION A and LOCATION B for a preset plan with an extra location', () => { const f = makePresetFixture(tempBaseDir); const s = createPromptService({ builtinDir, adminDir, companyMasterPath: f.masterPath, conceptLibraryDir: f.libDir }); const p: CreativePlan = { libraryId: 'tshirt-concepts', libraryVersion: 'placeholder-v2', seed: 1, modeId: 'held-review', scriptId: 'multi-held', sceneId: 'bedroom', castId: 'woman', lightingId: null, moodId: null, shotStructure: 'three-shot', forcedMode: false, extraLocations: [{ sceneId: 'living-room', lightingId: null }] }; const r = s.render(renderArgs(p)); expect(r.text.indexOf('LOCATION A')).toBeGreaterThan(r.text.indexOf('woman')); expect(r.text).toContain('LOCATION B'); });
+  it('applies conceptMultiShotShare at startup and after updateSettings', () => { const service = createPromptService({ builtinDir, adminDir, conceptLibraryDir: PLACEHOLDER_DIR }); service.setConceptMultiShotShare(61); expect(service.listTemplates().find((t) => t.id === 'tshirt-concepts')?.conceptShotMix?.share).toBe(61); });
+
   it('saveTemplateVersion is refused for the concept id', () => {
     const service = createPromptService({
       builtinDir,
@@ -117,7 +156,7 @@ describe('concepts service integration', () => {
 
     const plan: CreativePlan = {
       libraryId: 'tshirt-concepts',
-      libraryVersion: 'placeholder-v1',
+      libraryVersion: 'placeholder-v2',
       seed: 42,
       modeId: 'flat-lay',
       scriptId: 'smooth-and-point',
@@ -152,7 +191,7 @@ describe('concepts service integration', () => {
 
     const basePlan: CreativePlan = {
       libraryId: 'tshirt-concepts',
-      libraryVersion: 'placeholder-v1',
+      libraryVersion: 'placeholder-v2',
       seed: 42,
       modeId: 'flat-lay',
       scriptId: 'smooth-and-point',

@@ -14,6 +14,7 @@ export interface CheckConceptPlanOptions {
   maxChars: number;
   quality: QualityReport;
   isModeAvailable: (modeId: string) => boolean;
+  isScriptAvailable?: (modeId: string, scriptId: string) => boolean;
 }
 
 const CHECK_LABELS: Record<ConceptCheckId, string> = {
@@ -55,6 +56,7 @@ export function validatePlanStructure(
   lib: LoadedConceptLibrary,
   plan: CreativePlan,
   isModeAvailable: (modeId: string) => boolean,
+  isScriptAvailable: (modeId: string, scriptId: string) => boolean = () => true,
 ): ConceptCheck[] {
   const { manifest } = lib;
 
@@ -67,7 +69,7 @@ export function validatePlanStructure(
 
   // 3. script_in_mode
   const script = mode?.scripts.find((s) => s.id === plan.scriptId);
-  const scriptInMode = mode !== undefined && script !== undefined;
+  const scriptInMode = mode !== undefined && script !== undefined && isScriptAvailable(plan.modeId, plan.scriptId);
 
   // 4. options_allowed
   let optionsAllowed = mode !== undefined;
@@ -88,6 +90,11 @@ export function validatePlanStructure(
         }
       }
     }
+    const extra = plan.extraLocations ?? [];
+    if (extra.length !== (script?.locations ?? 1) - 1) optionsAllowed = false;
+    for (const x of extra) {
+      if (!mode.scenes.includes(x.sceneId) || x.sceneId === plan.sceneId || (mode.lighting.length > 0 ? x.lightingId === null || !mode.lighting.includes(x.lightingId) : x.lightingId !== null)) optionsAllowed = false;
+    }
   }
 
   // 5. options_compatible
@@ -104,6 +111,11 @@ export function validatePlanStructure(
         break;
       }
     }
+  }
+  for (const x of plan.extraLocations ?? []) {
+    const sc = manifest.options.scenes.find((o) => o.id === x.sceneId);
+    const li = x.lightingId ? manifest.options.lighting.find((o) => o.id === x.lightingId) : undefined;
+    for (const rule of manifest.compatibility) if (rule.kinds.includes('scenes') && rule.kinds.includes('lighting') && sc && li && !sharesTag(sc, li, rule.tags)) optionsCompatible = false;
   }
 
   // 6. shot_structure_allowed
@@ -145,6 +157,7 @@ export function validatePlanStructure(
       passed: shotStructureAllowed,
     },
   ];
+
 }
 
 /**
@@ -156,7 +169,7 @@ export function checkConceptPlan(
   opts: CheckConceptPlanOptions,
 ): ConceptCheckReport {
   const { manifest } = lib;
-  const structureChecks = validatePlanStructure(lib, plan, opts.isModeAvailable);
+  const structureChecks = validatePlanStructure(lib, plan, opts.isModeAvailable, opts.isScriptAvailable);
 
   const mode = manifest.modes.find((m) => m.id === plan.modeId);
 
@@ -175,6 +188,7 @@ export function checkConceptPlan(
       break;
     }
   }
+  for (const phrase of (plan.shotStructure === 'single' ? manifest.shotForbiddenPhrases?.single : manifest.shotForbiddenPhrases?.multi) ?? []) if (lowerText.includes(phrase.toLowerCase())) noForbiddenPhrases = false;
 
   // 8. within_length
   const withinLength = opts.text.length <= opts.maxChars;

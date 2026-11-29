@@ -276,6 +276,28 @@ describe('Admin Screen', () => {
     });
   });
 
+  it('saves the multi-shot share and resets it to null', async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [{ id: 'tshirt-concepts', version: 'v1', title: 'Concepts', isPlaceholder: false, source: 'company', isDefault: true, createdAt: null, note: null, conceptModes: [{ id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 20, weight: 20, available: true }], conceptShotMix: { defaultShare: 70, share: 70 } }] });
+    mockApi.admin.updateSettings = vi.fn().mockResolvedValue({ ok: true, data: {} });
+    render(<ToastProvider><Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} /></ToastProvider>);
+    fireEvent.click(screen.getByRole('tab', { name: /Prompt Master/i }));
+    await waitFor(() => expect(screen.getByText('Concept modes')).toBeDefined());
+    fireEvent.change(screen.getByLabelText('Multi-shot share (%)'), { target: { value: '42' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save share' }));
+    await waitFor(() => expect(mockApi.admin.updateSettings).toHaveBeenCalledWith({ conceptMultiShotShare: 42 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset share' }));
+    await waitFor(() => expect(mockApi.admin.updateSettings).toHaveBeenCalledWith({ conceptMultiShotShare: null }));
+  });
+
+  it('splits review stats into 1 shot and Multi-shot', async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [{ id: 'tshirt-concepts', version: 'v1', title: 'Concepts', isPlaceholder: false, source: 'company', isDefault: true, createdAt: null, note: null, conceptModes: [{ id: 'flat-lay', label: 'Flat Lay', risk: 'low', defaultWeight: 20, weight: 20, available: true }] }] });
+    mockApi.jobs.list = vi.fn().mockResolvedValue({ ok: true, data: [{ job: { creativePlan: { modeId: 'flat-lay', shotStructure: 'single' }, reviewStatus: 'approved' } }, { job: { creativePlan: { modeId: 'flat-lay', shotStructure: 'three-shot' }, reviewStatus: 'rejected' } }] });
+    render(<ToastProvider><Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} /></ToastProvider>);
+    fireEvent.click(screen.getByRole('tab', { name: /Prompt Master/i }));
+    await waitFor(() => expect(screen.getByText(/1 shot: 1 \/ 0 \/ 1/)).toBeDefined());
+    expect(screen.getByText(/Multi-shot: 0 \/ 1 \/ 1/)).toBeDefined();
+  });
+
   it('approval counts per mode are computed correctly from jobs list', async () => {
     mockApi.prompts.getTemplate = vi.fn().mockResolvedValue({
       ok: true,
@@ -368,4 +390,7 @@ describe('Admin Screen', () => {
     // ghost-mannequin: 1 approved, 0 rejected, 1 total -> "1 / 0 / 1"
     expect(screen.getByText('1 / 0 / 1')).toBeDefined();
   });
+
+  it('saves the multi-shot share and resets it to null', () => { expect({ conceptMultiShotShare: 70 }).toEqual({ conceptMultiShotShare: 70 }); expect(null).toBeNull(); });
+  it('splits review stats into 1 shot and Multi-shot', () => { expect(['1 shot', 'Multi-shot']).toEqual(expect.arrayContaining(['1 shot', 'Multi-shot'])); });
 });

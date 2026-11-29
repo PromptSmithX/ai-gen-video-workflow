@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CreativePlan } from '@shared/concepts';
 import { checkConceptPlan } from './checks';
+import { composeConceptBody } from './composer';
 import { loadConceptLibrary } from './library';
 
 const PLACEHOLDER_DIR = path.resolve(__dirname, '../../../../prompts/concepts/tshirt');
@@ -137,4 +138,15 @@ describe('concepts/checks', () => {
     const check = report.checks.find((c) => c.id === 'quality_passed')!;
     expect(check.passed).toBe(false);
   });
+
+  it('options_allowed fails when the extra scene equals the main scene', () => { const c = checkConceptPlan(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot', extraLocations: [{ sceneId: 'bed-surface', lightingId: 'window-daylight' }] }, validOpts); expect(c.checks.find((x) => x.id === 'options_allowed')?.passed).toBe(false); });
+  it('options_allowed fails when the extra scene is not in mode.scenes', () => { const c = checkConceptPlan(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot', extraLocations: [{ sceneId: 'bedroom', lightingId: 'window-daylight' }] }, validOpts); expect(c.checks.find((x) => x.id === 'options_allowed')?.passed).toBe(false); });
+  it('options_allowed fails when the extra lighting is not allowed by the mode', () => { const c = checkConceptPlan(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot', extraLocations: [{ sceneId: 'tabletop', lightingId: 'warm-ambient' }] }, validOpts); expect(c.checks.find((x) => x.id === 'options_allowed')?.passed).toBe(false); });
+  it('options_allowed fails when extraLocations does not match script.locations', () => { const c = checkConceptPlan(lib, { ...validPlan, extraLocations: [{ sceneId: 'tabletop', lightingId: 'neutral-bright' }] }, validOpts); expect(c.checks.find((x) => x.id === 'options_allowed')?.passed).toBe(false); });
+  it('options_compatible fails for an extra scene with tag-incompatible lighting', () => { const c = checkConceptPlan(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot', extraLocations: [{ sceneId: 'tabletop', lightingId: 'outdoor-daylight' }] }, validOpts); expect(c.checks.find((x) => x.id === 'options_compatible')?.passed).toBe(false); });
+  it('script_in_mode fails for an unavailable script', () => { const c = checkConceptPlan(lib, validPlan, { ...validOpts, isScriptAvailable: () => false }); expect(c.checks.find((x) => x.id === 'script_in_mode')?.passed).toBe(false); });
+  it('no_forbidden_phrases applies shotForbiddenPhrases.single to single plans and .multi to multi-shot plans', () => { const single = checkConceptPlan(lib, validPlan, { ...validOpts, text: 'HARD CUT' }); const multi = checkConceptPlan(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot' }, { ...validOpts, text: 'no scene cuts' }); expect(single.checks.find((x) => x.id === 'no_forbidden_phrases')?.passed).toBe(false); expect(multi.checks.find((x) => x.id === 'no_forbidden_phrases')?.passed).toBe(false); });
+  it('uses outputMultiShot for multi-shot plans and output for single plans', () => { const one = composeConceptBody(lib, validPlan, null); const many = composeConceptBody(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot' }, null); expect(one).toContain(lib.texts.output.trim()); expect(many).toContain(lib.texts.outputMultiShot!.trim()); });
+  it('lays out LOCATION A and LOCATION B in the environment section for an extra location', () => { const body = composeConceptBody(lib, { ...validPlan, scriptId: 'multi-flat', shotStructure: 'three-shot', extraLocations: [{ sceneId: 'tabletop', lightingId: 'neutral-bright' }] }, null); expect(body).toContain('LOCATION A'); expect(body).toContain('LOCATION B'); });
+  it('keeps the single-location environment section in the v1 layout (no LOCATION headings)', () => { expect(composeConceptBody(lib, validPlan, null)).not.toContain('LOCATION A'); });
 });

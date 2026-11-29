@@ -26,9 +26,11 @@ export interface LoadedConceptLibrary {
     core: string;
     negatives: string;
     output: string;
+    outputMultiShot?: string;
   };
   modeBlocks: Record<string, ModeBlockSections>;
   modeVariations: Record<string, string>;
+  patchFiles?: Record<string, string>;
   scriptTexts: Record<string, string>;
   getScriptText(modeId: string, scriptId: string): string | undefined;
 }
@@ -228,6 +230,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const coreText = readFileSafe(realBaseDir, manifest.blocks.core);
     const negativesText = readFileSafe(realBaseDir, manifest.blocks.negatives);
     const outputText = readFileSafe(realBaseDir, manifest.blocks.output);
+    const outputMultiShot = manifest.blocks.outputMultiShot ? readFileSafe(realBaseDir, manifest.blocks.outputMultiShot) : undefined;
 
     // core contains exactly one {{category_rules}}
     const coreMatches = coreText.match(/\{\{\s*category_rules\s*\}\}/g);
@@ -243,6 +246,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const textsToCheck: string[] = [
       negativesText,
       outputText,
+      ...(outputMultiShot ? [outputMultiShot] : []),
       manifest.sections.mood,
       manifest.sections.cast,
       manifest.sections.environment,
@@ -257,6 +261,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const modeBlocks: Record<string, ModeBlockSections> = {};
     const modeVariations: Record<string, string> = {};
     const scriptTexts: Record<string, string> = {};
+    const patchFiles: Record<string, string> = {};
 
     for (const mode of manifest.modes) {
       if (mode.block) {
@@ -272,6 +277,9 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
           const sText = readFileSafe(realBaseDir, script.file);
           textsToCheck.push(sText);
           scriptTexts[`${mode.id}/${script.id}`] = sText;
+          if (script.shotStructure !== 'single' && !manifest.blocks.outputMultiShot) return { warning: 'Concept library missing outputMultiShot for multi-shot script' };
+          if (script.presetPatches) return { warning: 'Preset patches are only valid on preset modes' };
+          if (script.locations === 2 && mode.scenes.length < 2) return { warning: 'A two-location script requires at least two scenes' };
         }
       } else if (mode.preset) {
         if (!mode.preset.variation) {
@@ -287,6 +295,9 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
             textsToCheck.push(sText);
             scriptTexts[`${mode.id}/${script.id}`] = sText;
           }
+          if (script.shotStructure !== 'single' && !manifest.blocks.outputMultiShot) return { warning: 'Concept library missing outputMultiShot for multi-shot script' };
+          if (script.presetPatches) for (const patch of script.presetPatches) if (patch.op === 'replaceToEnd') patchFiles[patch.file] = readFileSafe(realBaseDir, patch.file);
+          if (script.locations === 2 && mode.scenes.length < 2) return { warning: 'A two-location script requires at least two scenes' };
         }
       } else {
         return { warning: FIXED_WARNING };
@@ -311,10 +322,12 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
           core: coreText,
           negatives: negativesText,
           output: outputText,
+          ...(outputMultiShot ? { outputMultiShot } : {}),
         },
         modeBlocks,
         modeVariations,
         scriptTexts,
+        patchFiles,
         getScriptText(modeId: string, scriptId: string): string | undefined {
           return scriptTexts[`${modeId}/${scriptId}`];
         },

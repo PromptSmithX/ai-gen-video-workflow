@@ -28,6 +28,7 @@ import {
   planConcept,
   randomSeed,
   validatePlanStructure,
+  applyPresetPatches,
   type LoadedConceptLibrary,
 } from './concepts';
 import { parseFrontmatter, serializeFrontmatter } from './frontmatter';
@@ -74,14 +75,14 @@ function persistDefaultSelection(adminDir: string, id: string, version: string):
   fs.writeFileSync(defaultPath, JSON.stringify(defaults, null, 2), 'utf8');
 }
 
-function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weights: ConceptWeights | null): string {
-  const lines: string[] = [manifest.title, manifest.version];
+function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weights: ConceptWeights | null, share?: number | null): string {
+  const lines: string[] = [manifest.title, manifest.version, `Multi-shot share: ${share ?? manifest.shotMix?.multiShotShare ?? 0}%`];
 
   for (const mode of manifest.modes) {
     const effectiveWeight = weights?.[mode.id] ?? mode.weight;
-    const desc = mode.preset
-      ? `preset ${mode.preset.templateId}`
-      : `${mode.scripts.length} ${mode.scripts.length === 1 ? 'script' : 'scripts'}`;
+    const single = mode.scripts.filter((s) => s.shotStructure === 'single').length;
+    const multi = mode.scripts.length - single;
+    const desc = mode.preset ? `preset ${mode.preset.templateId}` : `${mode.scripts.length} scripts (single: ${single}, multi: ${multi})`;
     lines.push(`${mode.label} · weight: ${effectiveWeight} · risk: ${mode.risk} · ${desc}`);
   }
 
@@ -100,6 +101,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
   let conceptLibraryWarning: string | null = null;
   let loadedLib: LoadedConceptLibrary | null = null;
   let conceptWeights: ConceptWeights | null = null;
+  let conceptMultiShotShare: number | null = null;
+  const patchAvailability = new Map<string, boolean>();
 
   // 1. Load built-in templates from <builtinDir>/master/*.md or <builtinDir>/*.md
   const masterDir = path.join(builtinDir, 'master');
@@ -309,10 +312,40 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     const mode = loadedLib.manifest.modes.find((m) => m.id === modeId);
     if (!mode) return false;
     if (mode.preset) {
-      return templates.some((t) => t.id === mode.preset!.templateId);
+      return templates.some((t) => t.id === mode.preset!.templateId) && mode.scripts.some((s) => isScriptAvailable(modeId, s.id));
     }
-    return true;
+    return mode.scripts.some((s) => isScriptAvailable(modeId, s.id));
   }
+
+  function isScriptAvailable(modeId: string, scriptId: string): boolean {
+    if (!loadedLib) return false;
+    const mode = loadedLib.manifest.modes.find((m) => m.id === modeId);
+    const script = mode?.scripts.find((s) => s.id === scriptId);
+    if (!mode || !script) return false;
+    if (!mode.preset || !script.presetPatches) return true;
+    const body = getPresetBody(modeId);
+    const key = `${modeId}/${scriptId}/${body ?? ''}`;
+    if (patchAvailability.has(key)) return patchAvailability.get(key)!;
+    const result = body ? applyPresetPatches(body, script.presetPatches, (file) => loadedLib!.patchFiles?.[file] ?? '') : { error: 'missing preset' };
+    const ok = 'text' in result;
+    patchAvailability.set(key, ok);
+    if (!ok && conceptLibraryWarning === null) conceptLibraryWarning = 'A multi-shot script was disabled because its preset text changed';
+    return ok;
+  }
+
+  function evaluatePatchAvailability(): void {
+    if (!loadedLib) return;
+    for (const mode of loadedLib.manifest.modes) {
+      if (!mode.preset) continue;
+      for (const script of mode.scripts) isScriptAvailable(mode.id, script.id);
+    }
+  }
+
+  const planInputs = (extra: Record<string, unknown> = {}) => ({
+    multiShotShare: conceptMultiShotShare,
+    isScriptAvailable,
+    ...extra,
+  });
 
   function getPresetBody(modeId: string): string | null {
     if (!loadedLib) return null;
@@ -356,6 +389,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     }
     return undefined;
   }
+
+  evaluatePatchAvailability();
 
   return {
     get companyFileWarning() {
@@ -408,6 +443,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
           conceptModes,
+          conceptShotMix: { defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0, share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0 },
         });
       }
 
@@ -434,7 +470,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           isDefault: true,
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
-          body: generateOverviewBody(loadedLib.manifest, conceptWeights),
+          body: generateOverviewBody(loadedLib.manifest, conceptWeights, conceptMultiShotShare),
         };
       }
 
@@ -487,7 +523,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         // and concept with those checks. Never re-plan a supplied plan.
         if (args.concept?.plan) {
           const plan = args.concept.plan;
-          const structureChecks = validatePlanStructure(loadedLib, plan, isModeAvailable);
+          const structureChecks = validatePlanStructure(loadedLib, plan, isModeAvailable, isScriptAvailable);
           if (structureChecks.some((c) => !c.passed)) {
             return {
               text: '',
@@ -531,6 +567,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             maxChars: args.maxChars,
             quality: rendered.quality,
             isModeAvailable,
+            isScriptAvailable,
           });
 
           if (!checkReport.passed) {
@@ -561,8 +598,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           seed,
           history,
           weights: conceptWeights,
+          ...planInputs(),
           forceModeId: args.concept?.forceModeId,
           isModeAvailable,
+          isScriptAvailable,
         });
 
         if ('error' in planResult) {
@@ -614,7 +653,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
               seed: retrySeed,
               history,
               weights: conceptWeights,
+              ...planInputs(),
               isModeAvailable,
+              isScriptAvailable,
             });
 
             if ('error' in retryPlan) {
@@ -643,6 +684,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
               maxChars: args.maxChars,
               quality: retryRendered.quality,
               isModeAvailable,
+              isScriptAvailable,
             });
 
             if (retryChecks.passed) {
@@ -660,8 +702,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
               seed: heldSeed,
               history,
               weights: conceptWeights,
+              ...planInputs(),
               fixedModeId: 'held-review',
               isModeAvailable,
+              isScriptAvailable,
             });
 
             if (!('error' in heldPlan)) {
@@ -808,6 +852,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       };
 
       templates.push(newTemplate);
+      evaluatePatchAvailability();
 
       return {
         id: newTemplate.id,
@@ -843,6 +888,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         }
       }
 
+      evaluatePatchAvailability();
       persistDefaultSelection(adminDir, id, version);
     },
 
@@ -853,6 +899,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       }
       const parsed = ConceptWeightsSchema.safeParse(weights);
       conceptWeights = parsed.success ? parsed.data : null;
+    },
+    setConceptMultiShotShare(share: number | null): void {
+      conceptMultiShotShare = share !== null && Number.isInteger(share) && share >= 0 && share <= 100 ? share : null;
     },
 
     describeConcept(plan: CreativePlan): ConceptDescription | null {

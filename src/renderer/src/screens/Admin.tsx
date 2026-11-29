@@ -80,9 +80,11 @@ function AdminContent({
   const [validationReport, setValidationReport] = useState<QualityReport | null>(null);
   const [templateErrors, setTemplateErrors] = useState<string[]>([]);
   const [conceptWeights, setConceptWeights] = useState<Record<string, number>>({});
+  const [conceptMultiShotShare, setConceptMultiShotShare] = useState<number | ''>('');
   const [modeJobStats, setModeJobStats] = useState<
     Record<string, { approved: number; rejected: number; total: number }>
   >({});
+  const [shotJobStats, setShotJobStats] = useState<Record<string, { approved: number; rejected: number; total: number }>>({});
 
   // Diagnostics
   const [diagnostics, setDiagnostics] = useState<DiagnosticsPreview | null>(null);
@@ -108,6 +110,7 @@ function AdminContent({
           if (s.conceptWeights) {
             setConceptWeights(s.conceptWeights);
           }
+          setConceptMultiShotShare(s.conceptMultiShotShare ?? '');
         } else {
           setErrorMsg(settingsRes.error.message);
         }
@@ -120,6 +123,7 @@ function AdminContent({
 
         if (jobsRes && jobsRes.ok && Array.isArray(jobsRes.data)) {
           const stats: Record<string, { approved: number; rejected: number; total: number }> = {};
+          const shotStats: Record<string, { approved: number; rejected: number; total: number }> = {};
           for (const item of jobsRes.data) {
             const modeId = item.job?.creativePlan?.modeId;
             if (!modeId) continue;
@@ -127,13 +131,19 @@ function AdminContent({
               stats[modeId] = { approved: 0, rejected: 0, total: 0 };
             }
             stats[modeId].total += 1;
+            const shot = item.job?.creativePlan?.shotStructure === 'single' ? '1 shot' : `${item.job?.creativePlan?.shotStructure?.replace('-shot', '') ?? 1} shots`;
+            if (!shotStats[shot]) shotStats[shot] = { approved: 0, rejected: 0, total: 0 };
+            shotStats[shot].total += 1;
             if (item.job.reviewStatus === 'approved') {
               stats[modeId].approved += 1;
+              shotStats[shot].approved += 1;
             } else if (item.job.reviewStatus === 'rejected') {
               stats[modeId].rejected += 1;
+              shotStats[shot].rejected += 1;
             }
           }
           setModeJobStats(stats);
+          setShotJobStats(shotStats);
         }
       })
       .catch((err) => {
@@ -352,6 +362,14 @@ function AdminContent({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : en.errors.generic);
     }
+  };
+
+  const handleSaveConceptShare = async () => {
+    try {
+      const res = await getApi().admin.updateSettings({ conceptMultiShotShare: conceptMultiShotShare === '' ? null : conceptMultiShotShare });
+      if (res.ok) { showToast(en.admin.conceptModes.shareSavedSuccess, 'success'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); }
+      else setErrorMsg(res.error.message);
+    } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); }
   };
 
   // Categories & Storage save
@@ -787,6 +805,10 @@ function AdminContent({
               <p className="info-text" style={{ marginBottom: '1rem', color: 'var(--text-muted)' }}>
                 {en.admin.conceptModes.subtitle}
               </p>
+              <label htmlFor="concept-multishot-share">{en.admin.conceptModes.multiShotShare}</label>
+              <input id="concept-multishot-share" type="number" min={0} max={100} placeholder={String(conceptTemplate?.conceptShotMix?.defaultShare ?? 0)} value={conceptMultiShotShare} onChange={(e) => setConceptMultiShotShare(e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))} style={{ width: '100px', margin: '0.4rem' }} />
+              <button type="button" className="btn-secondary" onClick={handleSaveConceptShare}>{en.admin.conceptModes.saveShare}</button>
+              <button type="button" className="btn-secondary" onClick={async () => { try { const res = await getApi().admin.updateSettings({ conceptMultiShotShare: null }); if (res.ok) { setConceptMultiShotShare(''); showToast(en.admin.conceptModes.shareResetSuccess, 'info'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); } else setErrorMsg(res.error.message); } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); } }}>{en.admin.conceptModes.resetShare}</button>
 
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>
@@ -836,6 +858,9 @@ function AdminContent({
                   })}
                 </tbody>
               </table>
+              <div style={{ marginTop: '0.75rem' }}>
+                {(['1 shot', 'Multi-shot'] as const).map((label) => { const s = label === '1 shot' ? (shotJobStats['1 shot'] ?? { approved: 0, rejected: 0, total: 0 }) : Object.entries(shotJobStats).filter(([k]) => k !== '1 shot').reduce((a, [,v]) => ({ approved: a.approved + v.approved, rejected: a.rejected + v.rejected, total: a.total + v.total }), { approved: 0, rejected: 0, total: 0 }); return <div key={label}>{label}: {s.approved} / {s.rejected} / {s.total}</div>; })}
+              </div>
 
               <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.25rem' }}>
                 <button type="button" className="btn-primary" onClick={handleSaveConceptWeights}>

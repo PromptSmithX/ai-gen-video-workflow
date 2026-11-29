@@ -191,6 +191,7 @@ export const UpdateSettingsInput = z
     defaultTemplateVersion: z.string().max(50).nullable(),
     /** Concept mode weight overrides (mode id → 0..1000, 0 = disabled); null = library weights. */
     conceptWeights: ConceptWeightsSchema.nullable(),
+    conceptMultiShotShare: z.number().int().min(0).max(100).nullable().optional(),
   })
   .partial();
 export const SetApiKeyInput = z.object({ apiKey: z.string().min(1).max(1024) });

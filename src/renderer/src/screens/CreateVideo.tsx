@@ -954,15 +954,14 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                           <strong>{en.create.concept.labels.mode}:</strong> {conceptView.labels.mode}
                         </div>
                       )}
+                      {conceptView.labels.shots && <div><strong>{en.create.concept.labels.shots}:</strong> {conceptView.labels.shots}</div>}
                       {conceptView.labels.script && (
                         <div>
                           <strong>{en.create.concept.labels.script}:</strong> {conceptView.labels.script}
                         </div>
                       )}
                       {conceptView.labels.scene && (
-                        <div>
-                          <strong>{en.create.concept.labels.scene}:</strong> {conceptView.labels.scene}
-                        </div>
+                        <div><strong>{en.create.concept.labels.scene}:</strong> {conceptView.labels.scene}{conceptView.labels.extraScenes?.length ? ` → ${conceptView.labels.extraScenes.join(' → ')}` : ''}</div>
                       )}
                       {conceptView.labels.cast && (
                         <div>

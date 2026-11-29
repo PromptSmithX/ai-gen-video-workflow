@@ -434,7 +434,7 @@ The interior page must be a clean, warm-cream, matte blank paper surface.
 
     const rendered = prompts.render({
       templateId: 'tshirt-concepts',
-      templateVersion: 'placeholder-v1',
+      templateVersion: 'placeholder-v2',
       variables: {
         sku: 'TS-SEC01',
         product_category: 'T-shirt',
@@ -455,7 +455,7 @@ The interior page must be a clean, warm-cream, matte blank paper surface.
         clientRequestId: newId(),
         sourceToken: staged.token,
         templateId: 'tshirt-concepts',
-        templateVersion: 'placeholder-v1',
+      templateVersion: 'placeholder-v2',
         sku: 'TS-SEC01',
         categoryId: 't-shirt',
         conceptPlan: plan,

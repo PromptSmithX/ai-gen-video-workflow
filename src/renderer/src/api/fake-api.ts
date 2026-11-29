@@ -66,6 +66,7 @@ const INITIAL_TEMPLATES: PromptTemplate[] = [
 Mode and creative direction dynamically planned from the concept library.
 Original design and graphics are preserved accurately.`,
     conceptModes: FAKE_CONCEPT_MODES,
+    conceptShotMix: { defaultShare: 70, share: 70 },
   },
   {
     id: 'product-review',
@@ -203,6 +204,7 @@ export class FakeApiStore {
     defaultTemplateId: 'product-review',
     defaultTemplateVersion: 'v2',
     conceptWeights: null,
+    conceptMultiShotShare: null,
   };
 
   private providerStatus = {
@@ -617,6 +619,7 @@ export class FakeApiStore {
               cast: 'Presenter (Waist-Up)',
               lighting: 'Soft Studio Daylight',
               mood: 'Casual & Upbeat',
+              shots: plan.shotStructure === 'single' ? '1 shot' : '3 shots',
             };
 
             const summary = `${chosenMode.label} · Neutral Studio · Presenter (Waist-Up) · Soft Studio Daylight`;
@@ -816,6 +819,7 @@ export class FakeApiStore {
                 cast: 'Presenter (Waist-Up)',
                 lighting: 'Soft Studio Daylight',
                 mood: 'Casual & Upbeat',
+                shots: newJob.creativePlan.shotStructure === 'single' ? '1 shot' : '3 shots',
               },
             };
           }
@@ -1096,6 +1100,7 @@ export class FakeApiStore {
             ...this.settings,
             ...input,
             conceptWeights: input.conceptWeights !== undefined ? input.conceptWeights : this.settings.conceptWeights,
+            conceptMultiShotShare: input.conceptMultiShotShare !== undefined ? input.conceptMultiShotShare : this.settings.conceptMultiShotShare,
             categories: input.categories ?? this.settings.categories,
             adminUsers: input.adminUsers ?? this.settings.adminUsers,
           };

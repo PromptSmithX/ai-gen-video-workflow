@@ -216,6 +216,7 @@ export interface PromptService {
   setDefault(id: string, version: string): void;
   /** Admin weight overrides for concept modes (mode id → weight, 0 = disabled); null = library weights. */
   setConceptWeights(weights: ConceptWeights | null): void;
+  setConceptMultiShotShare(share: number | null): void;
   /** Summary + labels of a stored plan (Queue / Library); null when no concept library with that id is loaded. */
   describeConcept(plan: CreativePlan): ConceptDescription | null;
 }
