@@ -152,6 +152,9 @@ if (!gotLock) {
 
     // 7. Bundled Muse4AI: start + provision in the background (the Setup screen shows progress).
     if (container.muse4ai) void container.muse4ai.ensure();
+
+    // 8. Confirm the bundled ffmpeg can actually run, not merely that the file is there.
+    void container.probeVideoTools();
   });
 
   app.on('window-all-closed', () => {

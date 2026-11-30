@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildClipStitchArgs, createFfmpegStitcher, parseProbe, type ProbedClip } from './stitch';
+import {
+  buildClipStitchArgs,
+  createFfmpegStitcher,
+  ffmpegStartFailure,
+  parseProbe,
+  FFMPEG_UNRUNNABLE_MESSAGE,
+  type ProbedClip,
+} from './stitch';
 import type { Logger } from '@shared/services';
 
 const logger: Logger = { debug() {}, info() {}, warn() {}, error() {}, child: () => logger };
@@ -84,4 +91,50 @@ describe.skipIf(!hasFfmpeg)('stitch with real ffmpeg', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe('ffmpeg that cannot start', () => {
+  it('ffmpegStartFailure tells a binary that never loaded apart from one that ran and failed', () => {
+    // 0xC0000135 STATUS_DLL_NOT_FOUND, as Node reports it signed and unsigned.
+    expect(ffmpegStartFailure({ code: -1073741515 })).toBe('missing_dll');
+    expect(ffmpegStartFailure({ code: 3221225781 })).toBe('missing_dll');
+    expect(ffmpegStartFailure({ code: 'ENOENT' })).toBe('not_found');
+    // An ordinary non-zero exit means ffmpeg ran: that one is worth retrying, so it must not match.
+    expect(ffmpegStartFailure({ code: 1 })).toBeNull();
+    expect(ffmpegStartFailure({ killed: true })).toBeNull();
+    expect(ffmpegStartFailure(null)).toBeNull();
+    expect(ffmpegStartFailure(undefined)).toBeNull();
+  });
+
+  it('stitchClips and stitch report an unrunnable binary instead of the generic retry message', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-ffmpeg-'));
+    try {
+      const stitcher = createFfmpegStitcher({
+        ffmpegExe: path.join(dir, 'absent-ffmpeg.exe'),
+        ffprobeExe: path.join(dir, 'absent-ffprobe.exe'),
+        logger,
+      });
+      const clip = path.join(dir, 'clip.mp4');
+      fs.writeFileSync(clip, 'not a real mp4');
+      const outputPath = path.join(dir, 'out.mp4');
+
+      await expect(
+        stitcher.stitchClips({
+          inputs: [
+            { path: clip, fromSec: 0, toSec: 3 },
+            { path: clip, fromSec: 3, toSec: 6 },
+          ],
+          outputPath,
+        })
+      ).rejects.toMatchObject({ code: 'VIDEO_STITCH_FAILED', safeMessage: FFMPEG_UNRUNNABLE_MESSAGE });
+
+      await expect(
+        stitcher.stitch({ firstPath: clip, secondPath: clip, outputPath })
+      ).rejects.toMatchObject({ code: 'VIDEO_STITCH_FAILED', safeMessage: FFMPEG_UNRUNNABLE_MESSAGE });
+
+      expect(fs.existsSync(outputPath)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

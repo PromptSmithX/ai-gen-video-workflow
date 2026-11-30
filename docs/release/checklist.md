@@ -30,6 +30,28 @@ Verified on the build machine for this release:
 - Packaging hygiene — `prompts/company/concepts/samples/**` is excluded from `extraResources`; it is 588 KB of
   rendered prompt dumps the app never reads.
 
+### Every bundled binary must be *run* on the build machine, not merely found
+
+`fs.existsSync` proves nothing. 0.2.0 shipped `ffmpeg.exe` and `ffprobe.exe` from a **shared** ffmpeg build without
+the seven `av*`/`sw*` DLLs they load. The files were there, so `createStitcher()` logged no warning and the packaged
+app looked healthy — **on the build machine, which has `C:\ffmpeg\bin` on the machine PATH**. On an employee's clean
+machine every montage generated its clips and then failed to join them.
+
+The signature to recognise: exit status `-1073741515` / `3221225781` = `0xC0000135` = `STATUS_DLL_NOT_FOUND`, with no
+output at all.
+
+Guards now in place:
+
+- `vendor/calendar-compositor/ensure.mjs` runs `ffmpeg -version` and `ffprobe -version` with PATH stripped to the
+  system directories before `npm run dist` is allowed to proceed. That is as close to a clean machine as the build
+  host can get.
+- `tools/calendar-compositor/build.ps1` copies every DLL from the ffmpeg bin directory and throws when it finds none.
+- `AppContainer.probeVideoTools()` executes the bundled ffmpeg once at startup and logs
+  `video_stitcher_unavailable` with the real reason, so the log stops being silent about it.
+
+**Rule for any future bundled binary:** verify it the same way — execute it with a sanitised PATH on the build
+machine, and have the build refuse when it cannot start.
+
 ### Build machine gotcha: `.asar` files under the repo get locked
 
 `npm run dist` fails at the Electron unpack step with:

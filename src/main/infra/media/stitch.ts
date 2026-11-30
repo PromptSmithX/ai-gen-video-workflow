@@ -138,6 +138,28 @@ export function parseProbe(json: string): ProbedClip {
   };
 }
 
+/**
+ * Windows reports "a dependent DLL could not be found" as 0xC0000135; Node surfaces it signed or unsigned
+ * depending on the call path. 0.2.0 shipped a shared ffmpeg build without its DLLs and every stitch died here.
+ */
+const DLL_NOT_FOUND_STATUS = new Set([-1073741515, 3221225781]);
+
+/**
+ * Distinguishes "ffmpeg never started" from "ffmpeg ran and failed". The two need different answers: a failed run
+ * is worth retrying, a binary that cannot load never will be.
+ */
+export function ffmpegStartFailure(err: unknown): 'missing_dll' | 'not_found' | null {
+  const e = err as { code?: unknown } | null | undefined;
+  if (!e) return null;
+  if (typeof e.code === 'number' && DLL_NOT_FOUND_STATUS.has(e.code)) return 'missing_dll';
+  if (e.code === 'ENOENT') return 'not_found';
+  return null;
+}
+
+/** Shown instead of "retry the download" when the binary itself cannot load, because retrying cannot help. */
+export const FFMPEG_UNRUNNABLE_MESSAGE =
+  'This installation cannot run its video tools, so the clips could not be joined. Reinstalling the app fixes it; retrying the download will not.';
+
 function run(exe: string, args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
@@ -172,6 +194,11 @@ export function createFfmpegStitcher(opts: {
           // ignore
         }
         // Never log paths or ffmpeg stderr (may contain paths); the error class is enough.
+        const startFailure = ffmpegStartFailure(err);
+        if (startFailure !== null) {
+          opts.logger.error('video_stitch_failed', { reason: `ffmpeg_unrunnable_${startFailure}` });
+          throw new PodError('VIDEO_STITCH_FAILED', FFMPEG_UNRUNNABLE_MESSAGE);
+        }
         const e = err as { killed?: boolean; code?: unknown; message?: string };
         const reason = e.killed
           ? 'timeout'
@@ -219,6 +246,11 @@ export function createFfmpegStitcher(opts: {
           fs.rmSync(outputPath, { force: true });
         } catch {
           // Ignore cleanup failures.
+        }
+        const startFailure = ffmpegStartFailure(err);
+        if (startFailure !== null) {
+          opts.logger.error('video_stitch_failed', { reason: `ffmpeg_unrunnable_${startFailure}` });
+          throw new PodError('VIDEO_STITCH_FAILED', FFMPEG_UNRUNNABLE_MESSAGE);
         }
         const error = err as { killed?: boolean; code?: unknown };
         if (error.killed) reason = 'timeout';
