@@ -168,6 +168,30 @@ that failed on 2026-11-30 lost their `hanger` and `detail-tour` clips, both comp
 through both times. `hanger` has no person in frame at all, so the refusal follows the printed artwork, not the
 presence of a model, and any clip can be hit.
 
+### Garment fidelity: the prompt contradicts the reference image
+
+The library is written for a T-shirt, but the same flow is used for sweatshirts, hoodies and long-sleeve shirts,
+because the concept engine only applies to the `t-shirt` category and TS-6 hides the others from a non-admin. So a
+long-sleeve sweatshirt is described to the generator as a "T-shirt" — a word that appears **52 times in the company
+Master and 201 times in the library** — while the reference image shows something else. Muse followed the words and
+returned short sleeves (SKU 232523124, a dark-grey crewneck sweatshirt).
+
+Nothing in either the Master or the library told it otherwise: "exact garment", "garment type", "same garment",
+"as shown" and "do not change" each appear **zero** times. The Master mentions sleeves 29 times, but only to describe
+how to film them. Every preservation rule in the prompt protects the printed **artwork**, none protects the
+**garment**.
+
+The rights blocks now carry the missing instruction: the short one states that the garment in the reference image
+must be matched including sleeve length, and the detail block adds that where the notes call the product a T-shirt
+that should be read as whatever the reference image shows. Overriding the word this way is cheaper than rewriting the
+Master, and it covers every future product rather than one sweatshirt. It is still only wording against a much larger
+weight of wording, so if garments keep drifting the real fix is to let the user pick the garment type and make the
+library's "T-shirt" a variable.
+
+Note that `product_name` cannot help here: the concept prompts contain no placeholders at all (the Master has zero
+`{{ }}` and `core.md` has exactly one, `{{category_rules}}`), so what the user types in that field never reaches a
+T-shirt prompt.
+
 **The limit is nearly full.** With the block in place the longest company prompt is 31,757 of 32,000 characters: a
 margin of **243**. The long one is `held-review`, which is the company Master plus its variation, cast and scene
 options, plus the category rules the renderer substitutes into `core`. Before the rights block the margin was 424,
