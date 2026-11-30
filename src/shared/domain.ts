@@ -3,6 +3,7 @@ import type { CreativePlan } from './concepts';
 import type { JobState } from './job-state';
 import type { AspectRatio } from './provider';
 import type { ErrorCode } from './errors';
+import { PodError } from './errors';
 
 /** SKU rule (brief §5 A): after trim + uppercase, only A-Z 0-9 - _ ; 1..64 chars; no leading dot/separator. */
 export const SKU_PATTERN = /^[A-Z0-9][A-Z0-9_-]{0,63}$/;
@@ -20,6 +21,23 @@ export function normalizeSku(raw: unknown): string | null {
   if (!SKU_PATTERN.test(sku)) return null;
   if (WINDOWS_RESERVED.test(sku)) return null;
   return sku;
+}
+
+/** Next free dated SKU `YYYYMMDD-NNN`, given the SKUs already taken that day. */
+export function nextDatedSku(dateYmd: string, taken: readonly string[]): string {
+  if (!/^\d{8}$/.test(dateYmd)) {
+    throw new PodError('CONFIG_INVALID', 'Invalid date for SKU generation');
+  }
+  const pattern = new RegExp(`^${dateYmd}-(\\d{3,})$`, 'i');
+  let highest = 0;
+  for (const value of taken) {
+    const match = pattern.exec(value);
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  const suffix = String(highest + 1).padStart(3, '0');
+  const result = `${dateYmd}-${suffix}`;
+  if (!normalizeSku(result)) throw new PodError('CONFIG_INVALID', 'Generated SKU is invalid');
+  return result;
 }
 
 export interface Category {

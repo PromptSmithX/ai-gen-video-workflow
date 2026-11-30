@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PodError } from '@shared/errors';
+import { nextDatedSku } from '@shared/domain';
 import type { NewJob, PodDatabase } from '@shared/services';
 import { newId } from '../../domain/ids';
 import { openDatabase, restoreFrom } from './index';
@@ -485,6 +486,22 @@ describe('Database and Repositories', () => {
         provider: 'muse',
       };
     }
+
+    it('nextSku skips the suffixes already used by jobs of the same day', () => {
+      const now = new Date();
+      const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      db.jobs.insert(makeJobInput({ skuSnapshot: `${ymd}-001` }));
+      db.jobs.insert(makeJobInput({ skuSnapshot: `${ymd}-004` }));
+      db.jobs.insert(makeJobInput({ skuSnapshot: `${ymd}-002` }));
+      expect(nextDatedSku(ymd, db.jobs.listSkusForDatePrefix(ymd))).toBe(`${ymd}-005`);
+    });
+
+    it('nextSku starts at 001 on a day with no jobs', () => {
+      const now = new Date();
+      const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      db.jobs.insert(makeJobInput({ skuSnapshot: '20990101-999' }));
+      expect(nextDatedSku(ymd, db.jobs.listSkusForDatePrefix(ymd))).toBe(`${ymd}-001`);
+    });
 
     it('inserts a new job and enforces unique idempotency key with PodError(INVALID_STATE)', () => {
       const key = newId();

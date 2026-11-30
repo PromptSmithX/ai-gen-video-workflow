@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { safeStorage } from 'electron';
 import { CONCEPT_TEMPLATE_ID } from '@shared/concepts';
+import { nextDatedSku } from '@shared/domain';
 import type { AdminSettings, AppConfig, BundledResources } from '@shared/config';
 import type { DiagnosticsPreview, PlatformCompatibility, ProviderStatus } from '@shared/ipc';
 import type { MuseProvider, ProviderCapabilities } from '@shared/provider';
@@ -228,6 +229,12 @@ export class AppContainer {
 
   isAdmin(): boolean {
     return isAdmin(this.config, this.employeeId);
+  }
+
+  nextSku(): string {
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    return nextDatedSku(ymd, this.db.jobs.listSkusForDatePrefix(ymd));
   }
 
   async getProviderStatus(): Promise<ProviderStatus> {
