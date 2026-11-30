@@ -182,15 +182,19 @@ function AdminContent({
   // Validate new template body as employee types (debounced 300ms)
   useEffect(() => {
     if (!newVersionBody) return;
+    let active = true;
     const timer = setTimeout(async () => {
       const api = getApi();
       const res = await api.prompts.validate({ text: newVersionBody });
-      if (res.ok) {
-        setValidationReport(res.data.quality);
-        setTemplateErrors(res.data.errors);
-      }
+      // The debounce can outlive the screen, and a refused or missing envelope must not throw in a timer.
+      if (!active || !res?.ok) return;
+      setValidationReport(res.data.quality);
+      setTemplateErrors(res.data.errors);
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [newVersionBody]);
 
   // Provider test connection
