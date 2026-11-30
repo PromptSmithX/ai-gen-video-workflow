@@ -132,6 +132,8 @@ export function registerAllIpcHandlers(container: AppContainer): void {
   registerIpcHandler(ipcMain, {
     channel: IPC.promptsGetTemplate,
     schema: GetTemplateInput,
+    adminOnly: true,
+    isAdmin,
     logger,
     isDev,
     handler: (input) => container.prompts.getTemplate(input.id, input.version),
@@ -149,7 +151,7 @@ export function registerAllIpcHandlers(container: AppContainer): void {
       }
       const caps = await container.orchestrator.getCapabilities();
       const conceptGuard = guardPreviewConceptInput(input, container.isAdmin());
-      return container.prompts.render({
+      const rendered = await container.prompts.render({
         templateId: input.templateId,
         templateVersion: input.templateVersion,
         variables: {
@@ -167,12 +169,15 @@ export function registerAllIpcHandlers(container: AppContainer): void {
         supportsAspectRatio: caps.supportedAspectRatios.length > 0,
         ...(conceptGuard.concept ? { concept: conceptGuard.concept } : {}),
       });
+      return container.isAdmin() ? rendered : { ...rendered, text: '' };
     },
   });
 
   registerIpcHandler(ipcMain, {
     channel: IPC.promptsValidate,
     schema: ValidatePromptInput,
+    adminOnly: true,
+    isAdmin,
     logger,
     isDev,
     handler: (input) => {
@@ -216,11 +221,21 @@ export function registerAllIpcHandlers(container: AppContainer): void {
 
   // 6. Jobs
   registerIpcHandler(ipcMain, {
+    channel: IPC.jobsNextSku,
+    logger,
+    isDev,
+    handler: () => ({ sku: container.nextSku() }),
+  });
+
+  registerIpcHandler(ipcMain, {
     channel: IPC.jobsCreate,
     schema: CreateJobInput,
     logger,
     isDev,
     handler: (input) => {
+      if (!container.isAdmin() && typeof input.promptOverride === 'string' && input.promptOverride.trim().length > 0) {
+        throw new PodError('FORBIDDEN');
+      }
       const sanitized = guardCreateJobConceptInput(input, container.isAdmin());
       return container.orchestrator.createJob(sanitized, container.employeeId);
     },
