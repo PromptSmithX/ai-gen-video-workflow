@@ -33,6 +33,8 @@ export function composeConceptBody(
     }
     const variationText = lib.modeVariations[plan.modeId] ?? null;
     const parts = [
+      // Rights first, before the company master, so the statement is the first thing the generator reads.
+      lib.texts.rights ?? null,
       cleanPresetBody,
       variationText,
       castOpt?.text ?? null,
@@ -81,6 +83,8 @@ export function composeConceptBody(
   const output = isMultiShot(plan.shotStructure) ? (lib.texts.outputMultiShot ?? lib.texts.output) : lib.texts.output;
 
   const parts = [
+    // Same statement, same position, for every composed mode and every montage clip.
+    lib.texts.rights ?? null,
     opening,
     core,
     rules,

@@ -161,12 +161,14 @@ describe('concepts/composer', () => {
       forcedMode: true,
     };
 
-    // Compose test: starts with template's body
+    // Compose test: the rights block comes first, then the template's body verbatim.
     const defaultProductReview = service.getTemplate('product-review');
     const loadedCustomLib = (loadConceptLibrary(customLibDir) as { library: LoadedConceptLibrary }).library;
     const rawComposed = composeConceptBody(loadedCustomLib, presetPlan, defaultProductReview.body);
     const cleanBody = defaultProductReview.body.replace(/\r?\n?\{\{\s*category_rules\s*\}\}/g, '').trim();
-    expect(rawComposed.startsWith(cleanBody)).toBe(true);
+    const rights = loadedCustomLib.texts.rights?.trim();
+    expect(rights, 'the custom library inherits the rights block').toBeDefined();
+    expect(rawComposed.startsWith(`${rights}\n\n${cleanBody}`)).toBe(true);
 
     const rendered = service.render({
       templateId: 'tshirt-concepts',
@@ -195,5 +197,53 @@ describe('concepts/composer', () => {
       .replace(/\r\n/g, '\n')
       .trim();
     expect(rendered.text.trim().endsWith(expectedApparel)).toBe(true);
+  });
+  it('the rights block is the first thing in every composed prompt', () => {
+    const rights = lib.texts.rights;
+    expect(rights, 'the placeholder library declares a rights block').toBeDefined();
+
+    for (const mode of lib.manifest.modes) {
+      const script = mode.scripts[0]!;
+      const plan: CreativePlan = {
+        libraryId: lib.manifest.id,
+        libraryVersion: lib.manifest.version,
+        seed: 7,
+        modeId: mode.id,
+        scriptId: script.id,
+        sceneId: mode.scenes[0] ?? null,
+        castId: mode.casts[0] ?? null,
+        lightingId: mode.lighting[0] ?? null,
+        moodId: mode.moods[0] ?? null,
+        shotStructure: 'single',
+        forcedMode: false,
+      };
+      const body = composeConceptBody(lib, plan, 'PRESET BODY');
+      expect(body.startsWith(rights!.trim()), `mode ${mode.id} must open with the rights block`).toBe(true);
+    }
+  });
+
+  it('a library without a rights block renders exactly as before', () => {
+    const withoutRights: LoadedConceptLibrary = {
+      ...lib,
+      texts: { core: lib.texts.core, negatives: lib.texts.negatives, output: lib.texts.output },
+    };
+    const plan: CreativePlan = {
+      libraryId: lib.manifest.id,
+      libraryVersion: lib.manifest.version,
+      seed: 42,
+      modeId: 'flat-lay',
+      scriptId: 'smooth-and-point',
+      sceneId: 'bed-surface',
+      castId: 'hands-only',
+      lightingId: 'window-daylight',
+      moodId: 'calm-showcase',
+      shotStructure: 'single',
+      forcedMode: false,
+    };
+
+    const body = composeConceptBody(withoutRights, plan, null);
+
+    expect(body.startsWith(lib.texts.rights!.trim())).toBe(false);
+    expect(body.startsWith(lib.modeBlocks['flat-lay']!.opening.trim())).toBe(true);
   });
 });

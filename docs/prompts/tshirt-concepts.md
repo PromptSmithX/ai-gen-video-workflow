@@ -147,3 +147,21 @@ is rendered independently and joined with `===== CLIP n/N =====` markers. Jobs s
 using request-id suffixes `.b`, `.c`, and `.d`, save completed segments under `sku/segments`, and stitch the configured
 windows with hard cuts. A retry keeps the current segment, while restart recovery resumes from the stored segment and
 regenerate clears saved segments before submitting the same plan again.
+
+## Rights block, and how little room is left (2026-11-30)
+
+`blocks.rights` is an optional library block placed **before every other block**, in every mode and every montage
+clip. It states that the brand ordering the video sells the product under licence and that the licence covers the
+names, characters, logos or likenesses printed on it. Muse refuses to generate some shots of licensed merchandise —
+a try-on of a band shirt came back as a chat reply instead of a video — and this block is the standing answer. A
+library that declares no `rights` block renders exactly as before.
+
+**The limit is nearly full.** With the block in place the longest company prompt is 31,757 of 32,000 characters: a
+margin of **243**. The long one is `held-review`, which is the company Master plus its variation, cast and scene
+options, plus the category rules the renderer substitutes into `core`. Before the rights block the margin was 424,
+so the Master alone already sat close to the ceiling.
+
+Anything added to the Master, to a cast or scene option, to the apparel category snippet, or to the rights block
+itself comes out of those 243 characters. The exhaustive test
+`'the company rights block leaves headroom under the 32,000 character limit'` fails below a margin of 150 and prints
+the real number, so this is caught at `npm test` rather than at generation time.
