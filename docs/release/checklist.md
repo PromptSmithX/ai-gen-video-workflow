@@ -8,6 +8,16 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ## Status for 0.2.0 (2026-11-30, internal employee build)
 
+**Artifact:** `POD Video Studio Setup 0.2.0.exe`, 302,803,808 bytes (288.8 MB), built to `D:\pod-release-0.2.0\`
+(see the build machine gotcha below for why not `release/`).
+**SHA-256:** `BB0225B3AD920179B95F39E21BF3F02D60B7A583D4393DBF27668FD3D624DC81`
+
+Package contents verified in `win-unpacked/resources/`: concept library `v3` with its montage block, the company
+Prompt Master, `calendar-compositor/{calendar-compositor,ffmpeg,ffprobe}.exe`, `muse4ai/Muse4AI.exe`; no
+`prompts/company/concepts/samples/`, and no `.env` anywhere in the package. Launching the unpacked build provisioned
+the bundled Muse4AI (`muse4ai.key_received`) and logged none of `video_stitcher_unavailable`,
+`calendar_compositor_unavailable` or `concept_library_warning`.
+
 Verified on the build machine for this release:
 
 - §1 Code quality — typecheck green on both projects, `npm run lint` 0 errors (1 pre-existing
@@ -19,6 +29,33 @@ Verified on the build machine for this release:
   compositing and T-shirt montage stitching were both dead in that build.
 - Packaging hygiene — `prompts/company/concepts/samples/**` is excluded from `extraResources`; it is 588 KB of
   rendered prompt dumps the app never reads.
+
+### Build machine gotcha: `.asar` files under the repo get locked
+
+`npm run dist` fails at the Electron unpack step with:
+
+```
+EPERM: rename 'release\win-unpacked.tmp' -> 'release\win-unpacked'
+EBUSY: unlink '...\win-unpacked.tmp\resources\default_app.asar'
+```
+
+Cause: any Electron app that has this repo open — VS Code, Orca — runs a file watcher over it, and Electron's asar
+layer opens **any** path ending in `.asar` as an archive and keeps the handle in a process-wide cache for the rest of
+that process's life. electron-builder extracts `default_app.asar` into the output folder, the watcher touches it, the
+handle is taken, and the folder can no longer be renamed or deleted. It is reproducible in isolation: copy any file to
+`<repo>\release\x.asar` and it is locked within half a second, while the same bytes as `x.txt` delete fine.
+
+It is **not** antivirus, not a stale `win-unpacked`, not a hard link, and not the app's own dev session — all four were
+ruled out by test on 2026-11-30.
+
+Fix: build to an output directory **outside** the repo, which no editor is watching:
+
+```powershell
+npx electron-builder --win --config electron-builder.yml -c.directories.output=D:/pod-release-0.2.0
+```
+
+Closing the editors instead also works. Note that `release/` may keep locked leftovers from a failed attempt; they
+clear when the editor that holds them exits.
 
 **Still open, accepted for this internal build:**
 
