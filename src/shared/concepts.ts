@@ -271,6 +271,11 @@ export const ConceptLibraryManifestSchema = z.object({
      * it renders exactly as before.
      */
     rights: ConceptFileSchema.optional(),
+    /**
+     * Longer rights statement appended to `rights`, for composed modes only. A preset mode carries the company
+     * Master, which leaves barely 250 characters under the 32,000 limit; composed modes have over 12,000 free.
+     */
+    rightsDetail: ConceptFileSchema.optional(),
   }),
   shotMix: z.object({ multiShotShare: z.number().int().min(0).max(100) }).optional(),
   shotForbiddenPhrases: z.object({ single: z.array(z.string().min(1).max(200)).max(50).default([]), multi: z.array(z.string().min(1).max(200)).max(50).default([]) }).optional(),

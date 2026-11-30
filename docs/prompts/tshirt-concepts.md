@@ -156,6 +156,18 @@ names, characters, logos or likenesses printed on it. Muse refuses to generate s
 a try-on of a band shirt came back as a chat reply instead of a video — and this block is the standing answer. A
 library that declares no `rights` block renders exactly as before.
 
+`blocks.rightsDetail` is a second, longer statement appended to `rights` **for composed modes only**: that the video
+is a product listing for the merchandise, that the artwork appears only as printed on the garment in the reference
+photo rather than redrawn or shown as artwork in its own right, that any person in frame is a hired model, and that
+the result should be a video rather than a chat reply. The last point is the prompt's own OUTPUT REQUIREMENTS
+instruction moved to the front, where it is not 30,000 characters away from the start.
+
+The split is forced by the budget below: `held-review` is the only preset mode and the Master leaves it 243
+characters, while every composed mode has over 12,000 free. It is also where the problem is — the two montage jobs
+that failed on 2026-11-30 lost their `hanger` and `detail-tour` clips, both composed, while `held-review` went
+through both times. `hanger` has no person in frame at all, so the refusal follows the printed artwork, not the
+presence of a model, and any clip can be hit.
+
 **The limit is nearly full.** With the block in place the longest company prompt is 31,757 of 32,000 characters: a
 margin of **243**. The long one is `held-review`, which is the company Master plus its variation, cast and scene
 options, plus the category rules the renderer substitutes into `core`. Before the rights block the margin was 424,

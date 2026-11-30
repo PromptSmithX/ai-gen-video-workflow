@@ -246,4 +246,101 @@ describe('concepts/composer', () => {
     expect(body.startsWith(lib.texts.rights!.trim())).toBe(false);
     expect(body.startsWith(lib.modeBlocks['flat-lay']!.opening.trim())).toBe(true);
   });
+  it('a composed prompt opens with the rights block and the rights detail right after it', () => {
+    const rights = lib.texts.rights?.trim();
+    const detail = lib.texts.rightsDetail?.trim();
+    expect(rights, 'the placeholder library declares a rights block').toBeDefined();
+    expect(detail, 'the placeholder library declares a rights detail block').toBeDefined();
+
+    const composed = lib.manifest.modes.find((m) => m.preset === undefined);
+    expect(composed, 'the placeholder library has a composed mode').toBeDefined();
+    const plan: CreativePlan = {
+      libraryId: lib.manifest.id,
+      libraryVersion: lib.manifest.version,
+      seed: 3,
+      modeId: composed!.id,
+      scriptId: composed!.scripts[0]!.id,
+      sceneId: composed!.scenes[0] ?? null,
+      castId: composed!.casts[0] ?? null,
+      lightingId: composed!.lighting[0] ?? null,
+      moodId: composed!.moods[0] ?? null,
+      shotStructure: 'single',
+      forcedMode: false,
+    };
+
+    const body = composeConceptBody(lib, plan, null);
+
+    expect(body.startsWith(`${rights}
+
+${detail}
+
+`)).toBe(true);
+  });
+
+  it('a preset prompt keeps the short rights block and never carries the rights detail', () => {
+    const rights = lib.texts.rights!.trim();
+    const detail = lib.texts.rightsDetail!.trim();
+    const presetLib: LoadedConceptLibrary = {
+      ...lib,
+      manifest: {
+        ...lib.manifest,
+        modes: lib.manifest.modes.map((m, i) =>
+          i === 0 ? { ...m, preset: { templateId: 'product-review', variation: 'variation.md' } } : m
+        ),
+      },
+    };
+    const mode = presetLib.manifest.modes[0]!;
+    const plan: CreativePlan = {
+      libraryId: lib.manifest.id,
+      libraryVersion: lib.manifest.version,
+      seed: 5,
+      modeId: mode.id,
+      scriptId: mode.scripts[0]!.id,
+      sceneId: mode.scenes[0] ?? null,
+      castId: mode.casts[0] ?? null,
+      lightingId: mode.lighting[0] ?? null,
+      moodId: mode.moods[0] ?? null,
+      shotStructure: 'single',
+      forcedMode: false,
+    };
+
+    const body = composeConceptBody(presetLib, plan, 'THE MASTER BODY');
+
+    expect(body.startsWith(`${rights}
+
+THE MASTER BODY`)).toBe(true);
+    expect(body).not.toContain(detail);
+  });
+
+  it('a library without a rights detail block renders exactly as before', () => {
+    const withoutDetail: LoadedConceptLibrary = {
+      ...lib,
+      texts: {
+        core: lib.texts.core,
+        negatives: lib.texts.negatives,
+        output: lib.texts.output,
+        rights: lib.texts.rights!,
+      },
+    };
+    const plan: CreativePlan = {
+      libraryId: lib.manifest.id,
+      libraryVersion: lib.manifest.version,
+      seed: 42,
+      modeId: 'flat-lay',
+      scriptId: 'smooth-and-point',
+      sceneId: 'bed-surface',
+      castId: 'hands-only',
+      lightingId: 'window-daylight',
+      moodId: 'calm-showcase',
+      shotStructure: 'single',
+      forcedMode: false,
+    };
+
+    const body = composeConceptBody(withoutDetail, plan, null);
+
+    expect(body.startsWith(`${lib.texts.rights!.trim()}
+
+`)).toBe(true);
+    expect(body).not.toContain(lib.texts.rightsDetail!.trim());
+  });
 });
