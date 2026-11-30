@@ -18,7 +18,7 @@ const config = (adminUsers: string[], promptMaxChars = PROMPT_TEXT_MAX_CHARS): A
   adminUsers, categories: [{ id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' }], isDev: false,
 });
 
-function makePromptService(root: string, maxChars = PROMPT_TEXT_MAX_CHARS) {
+function makePromptService(root: string) {
   return createPromptService({
     builtinDir: path.resolve('prompts'), adminDir: path.join(root, 'admin-prompts'), companyMasterPath: null,
     conceptLibraryDir: path.resolve('prompts/concepts/tshirt'), conceptHistory: () => [],

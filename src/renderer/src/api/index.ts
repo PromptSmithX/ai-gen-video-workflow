@@ -38,6 +38,7 @@ const devProxy: PodApi = {
     setDefault: async (input) => (await getDevFakeApi()).prompts.setDefault(input),
   },
   jobs: {
+    nextSku: async () => (await getDevFakeApi()).jobs.nextSku!(),
     create: async (input) => (await getDevFakeApi()).jobs.create(input),
     list: async (input) => (await getDevFakeApi()).jobs.list(input),
     get: async (input) => (await getDevFakeApi()).jobs.get(input),

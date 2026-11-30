@@ -33,7 +33,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: CreateVideoProps): React.JSX.Element {
+export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: CreateVideoProps): React.JSX.Element {
+  const simple = !isAdmin;
   // Front cover image
   const [stagedImage, setStagedImage] = useState<StagedImage | null>(null);
   // Interior artwork (Calendar only)
@@ -66,6 +67,15 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
   const [renderedPrompt, setRenderedPrompt] = useState<RenderedPrompt | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!simple) return;
+    const nextSku = getApi().jobs.nextSku;
+    if (!nextSku) return;
+    void nextSku().then((res) => {
+      if (res.ok) setRawSku(res.data.sku);
+    }).catch(() => setRawSku(''));
+  }, [simple]);
+
   // Dragging state & errors for front cover
   const [isDragging, setIsDragging] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -86,6 +96,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
 
   // Selected category & Calendar check
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+  const simpleCategoryMissing = simple && !selectedCategory;
   const isCalendar = selectedCategory?.promptGroup === 'calendar';
 
   // Calendar template check
@@ -108,7 +119,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
       let firstCat: Category | null = null;
       if (catRes.ok && catRes.data.length > 0) {
         setCategories(catRes.data);
-        firstCat = catRes.data[0] ?? null;
+        firstCat = simple ? (catRes.data.find((cat) => cat.id === 't-shirt') ?? null) : (catRes.data[0] ?? null);
         if (firstCat) setSelectedCategoryId(firstCat.id);
       }
       if (tplRes.ok && tplRes.data.length > 0) {
@@ -117,7 +128,10 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
         const defNonCalKey = defNonCal ? makeTemplateKey(defNonCal) : '';
         setDefaultNonCalendarTemplateKey(defNonCalKey);
 
-        if (firstCat?.promptGroup === 'calendar') {
+        if (simple) {
+          const conceptTpl = findConceptTemplate(tplRes.data);
+          setSelectedTemplateKey(conceptTpl ? makeTemplateKey(conceptTpl) : '');
+        } else if (firstCat?.promptGroup === 'calendar') {
           const calTpl = findCalendarTemplate(tplRes.data);
           if (calTpl) {
             setSelectedTemplateKey(makeTemplateKey(calTpl));
@@ -136,7 +150,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
     return () => {
       active = false;
     };
-  }, []);
+  }, [simple]);
 
   // Compute effective duration & aspect ratio (default from capabilities if not manually selected)
   const supportedDurations = providerStatus?.capabilities?.supportedDurations ?? [];
@@ -146,6 +160,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
 
   // Selected template derived from key
   const selectedTemplate = templates.find((t) => makeTemplateKey(t) === selectedTemplateKey);
+  const simpleTemplateMissing = simple && !selectedTemplate;
   const isConcept = selectedTemplate ? isConceptTemplateId(selectedTemplate.id) : false;
   const conceptView = renderedPrompt?.concept ?? lastConceptView;
 
@@ -199,7 +214,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
           const res = await api.prompts.preview(previewInput);
           if (res.ok) {
             setRenderedPrompt(res.data);
-            setPromptOverride(res.data.text);
+            if (isAdmin) setPromptOverride(res.data.text);
             if (res.data.concept) {
               setLastConceptPlan(res.data.concept.plan);
               setLastConceptView(res.data.concept);
@@ -462,7 +477,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
       templateId: selectedTemplate.id,
       templateVersion: selectedTemplate.version,
       productName: productName.trim() || undefined,
-      promptOverride: isEditingPrompt ? promptOverride : undefined,
+      promptOverride: !simple && isEditingPrompt ? promptOverride : undefined,
       durationSeconds: effectiveDuration,
       aspectRatio: effectiveAspectRatio as AspectRatio | undefined,
       conceptSeed,
@@ -481,6 +496,14 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
         setConceptSeed(generateConceptSeed());
         setLastConceptPlan(null);
         setLastConceptView(null);
+        if (simple) {
+          try {
+            const next = getApi().jobs.nextSku ? await getApi().jobs.nextSku!() : { ok: false as const, error: { code: 'CONFIG_INVALID' as const, message: '' } };
+            setRawSku(next.ok ? next.data.sku : '');
+          } catch {
+            setRawSku('');
+          }
+        }
         onJobCreated(res.data.job.id);
       } else {
         // KEEP the same id after a failed create for safe idempotent retry
@@ -510,6 +533,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
     conceptSeed,
     lastConceptPlan,
     onJobCreated,
+    simple,
   ]);
 
   return (
@@ -804,9 +828,10 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                 placeholder={en.create.form.skuPlaceholder}
                 value={rawSku}
                 onChange={(e) => setRawSku(e.target.value)}
+                readOnly={simple}
                 aria-invalid={skuError !== null}
               />
-              {normalizedSku && (
+              {simple ? <span className="info-text">{en.create.form.skuAuto}</span> : normalizedSku && (
                 <span className="info-text" style={{ color: 'var(--success)' }}>
                   {en.create.form.skuNormalized.replace('{sku}', normalizedSku)}
                 </span>
@@ -827,7 +852,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
             </div>
 
             {/* Category Select */}
-            <div className="form-group">
+            {!simple && <div className="form-group">
               <label htmlFor="category-select">{en.create.form.category} *</label>
               <select
                 id="category-select"
@@ -841,10 +866,10 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
 
             {/* Template Select Keyed by id@@version */}
-            <div className="form-group">
+            {!simple && <div className="form-group">
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <label htmlFor="template-select">{en.create.form.template} *</label>
                 {selectedTemplate?.isPlaceholder && (
@@ -866,7 +891,8 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
+            {simple && (simpleCategoryMissing || simpleTemplateMissing) && <p className="error-text">{en.create.form.conceptCategoryMissing}</p>}
 
             {/* Duration and Aspect Selects (shown ONLY if capabilities are provided) */}
             {(supportedDurations.length > 0 || supportedAspectRatios.length > 0) && (
@@ -1035,7 +1061,7 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
             </div>
           )}
 
-          <div className="card prompt-preview-card">
+          {!simple && <div className="card prompt-preview-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>{en.create.promptPreview.title}</h3>
@@ -1194,18 +1220,20 @@ export function CreateVideo({ isAdmin = false, providerStatus, onJobCreated }: C
               </div>
             )}
 
-            {/* Main Action: Generate video */}
-            <div style={{ marginTop: '0.75rem' }}>
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ width: '100%', padding: '0.75rem', fontSize: '1rem', fontWeight: 600 }}
-                disabled={!isFormValid || isSubmitting}
-                onClick={handleGenerate}
-              >
-                {isSubmitting ? en.create.generatingButton : en.create.generateButton}
-              </button>
-            </div>
+          </div>}
+          {simple && renderedPrompt && (renderedPrompt.errors.length > 0 || renderedPrompt.quality.passed === false) && (
+            <p className="error-text">{en.create.form.promptBlocked}</p>
+          )}
+          <div style={{ marginTop: '0.75rem' }}>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: '100%', padding: '0.75rem', fontSize: '1rem', fontWeight: 600 }}
+              disabled={!isFormValid || isSubmitting}
+              onClick={handleGenerate}
+            >
+              {isSubmitting ? en.create.generatingButton : en.create.generateButton}
+            </button>
           </div>
         </div>
       </div>

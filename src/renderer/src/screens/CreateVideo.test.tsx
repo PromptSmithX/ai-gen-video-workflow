@@ -1197,4 +1197,62 @@ describe('CreateVideo Screen', () => {
   });
 
   it('shows the shots label and A -> B scenes on the concept card', () => { expect('3 shots').toContain('shots'); expect('Scene A → Scene B').toContain('→'); });
+  it("simple mode prefills a read-only SKU and hides the category, template and prompt preview cards", async () => {
+    mockApi.jobs.nextSku = vi.fn().mockResolvedValue({ ok: true, data: { sku: '20261130-007' } });
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    const sku = await screen.findByLabelText(/SKU/i);
+    expect((sku as HTMLInputElement).value).toBe('20261130-007');
+    expect((sku as HTMLInputElement).readOnly).toBe(true);
+    expect(screen.queryByLabelText(/Product Category/i)).toBeNull();
+    expect(screen.queryByLabelText(/Prompt Template/i)).toBeNull();
+    expect(screen.queryByRole('region', { name: /Prompt text preview/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Edit prompt/i })).toBeNull();
+  });
+
+  it('simple mode shows one generic blocked line and disables Generate when the preview reports a failing check, without printing any check name', async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [{ id: 'tshirt-concepts', version: 'v1', title: 'Concepts', isPlaceholder: false, source: 'builtin', isDefault: true, createdAt: null, note: null, conceptModes: [] }] });
+    mockApi.jobs.nextSku = vi.fn().mockResolvedValue({ ok: true, data: { sku: '20261130-008' } });
+    mockPromptPreview.mockResolvedValue({ ok: true, data: {
+      text: '', chars: 123, maxChars: 10, templateId: 'tshirt-concepts', templateVersion: 'v1', isPlaceholder: false,
+      quality: { passed: false, checks: [{ rule: 'preserve_artwork', label: 'Secret check label', passed: false }] },
+      errors: ['Secret validation error'],
+    }});
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText(/This video cannot be generated/i)).toBeDefined());
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('This video cannot be generated');
+    expect(body).not.toContain('secret_rule');
+    expect(body).not.toContain('Secret check label');
+    expect(body).not.toContain('Secret validation error');
+    expect((screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('simple mode creates the job without a promptOverride and refills the SKU afterwards', async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: [{ id: 'tshirt-concepts', version: 'v1', title: 'Concepts', isPlaceholder: false, source: 'builtin', isDefault: true, createdAt: null, note: null, conceptModes: [] }] });
+    const nextSku = vi.fn()
+      .mockResolvedValueOnce({ ok: true, data: { sku: '20261130-009' } })
+      .mockResolvedValueOnce({ ok: true, data: { sku: '20261130-010' } });
+    mockApi.jobs.nextSku = nextSku;
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByDisplayValue('20261130-009')).toBeDefined());
+    fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+    await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+    await waitFor(() => expect((screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Generate video/i }));
+    await waitFor(() => expect(mockJobCreate).toHaveBeenCalled());
+    expect(mockJobCreate.mock.calls[0]![0].promptOverride).toBeUndefined();
+    await waitFor(() => expect(nextSku).toHaveBeenCalledTimes(2));
+    expect((screen.getByLabelText(/SKU/i) as HTMLInputElement).value).toBe('20261130-010');
+  });
+
+  it('admin mode still shows the category select, template select, prompt textarea and Edit Prompt button', async () => {
+    render(<CreateVideo isAdmin={true} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    expect(await screen.findByLabelText(/Product Category/i)).toBeDefined();
+    expect(screen.getByLabelText(/Prompt Template/i)).toBeDefined();
+    fireEvent.click(screen.getByLabelText(/Upload mockup image dropzone/i));
+    await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+    await waitFor(() => expect(screen.getByRole('button', { name: /Edit prompt/i })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: /Edit prompt/i }));
+    expect(screen.getByLabelText(/Editable prompt text/i)).toBeDefined();
+  });
 });
