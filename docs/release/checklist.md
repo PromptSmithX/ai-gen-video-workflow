@@ -6,11 +6,21 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
-## Status for 0.2.0 (2026-11-30, internal employee build)
+## Status for 0.2.1 (2026-11-30, internal employee build)
 
-**Artifact:** `POD Video Studio Setup 0.2.0.exe`, 302,803,808 bytes (288.8 MB), built to `D:\pod-release-0.2.0\`
+**Artifact:** `POD Video Studio Setup 0.2.1.exe`, 359,593,170 bytes (342.9 MB), built to `D:\pod-release-0.2.1\`
 (see the build machine gotcha below for why not `release/`).
-**SHA-256:** `BB0225B3AD920179B95F39E21BF3F02D60B7A583D4393DBF27668FD3D624DC81`
+**SHA-256:** `7D10F81C2B84B35301E74CB9EF1394E2FD4584A56DF58B92675BC7C051207EC3`
+
+0.2.1 fixes the shipped-but-unrunnable ffmpeg of 0.2.0 (see "Every bundled binary must be *run*" below). It carries
+the seven ffmpeg DLLs, which is the whole 54 MB size increase. Both `ffmpeg.exe` and `ffprobe.exe` were executed from
+inside the package with PATH stripped to the system directories and returned 0.
+
+**0.2.0 is withdrawn: do not distribute it.** Montage generates its three Muse clips and then always fails to join
+them on any machine without ffmpeg installed.
+
+_Superseded entry — 0.2.0: 302,803,808 bytes,
+SHA-256 `BB0225B3AD920179B95F39E21BF3F02D60B7A583D4393DBF27668FD3D624DC81`._
 
 Package contents verified in `win-unpacked/resources/`: concept library `v3` with its montage block, the company
 Prompt Master, `calendar-compositor/{calendar-compositor,ffmpeg,ffprobe}.exe`, `muse4ai/Muse4AI.exe`; no
