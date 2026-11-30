@@ -1196,7 +1196,6 @@ describe('CreateVideo Screen', () => {
     });
   });
 
-  it('shows the shots label and A -> B scenes on the concept card', () => { expect('3 shots').toContain('shots'); expect('Scene A → Scene B').toContain('→'); });
   it("simple mode prefills a read-only SKU and hides the category, template and prompt preview cards", async () => {
     mockApi.jobs.nextSku = vi.fn().mockResolvedValue({ ok: true, data: { sku: '20261130-007' } });
     render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
@@ -1221,7 +1220,7 @@ describe('CreateVideo Screen', () => {
     await waitFor(() => expect(screen.getByText(/This video cannot be generated/i)).toBeDefined());
     const body = document.body.textContent ?? '';
     expect(body).toContain('This video cannot be generated');
-    expect(body).not.toContain('secret_rule');
+    expect(body).not.toContain('preserve_artwork');
     expect(body).not.toContain('Secret check label');
     expect(body).not.toContain('Secret validation error');
     expect((screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement).disabled).toBe(true);
