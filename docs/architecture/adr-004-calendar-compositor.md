@@ -29,14 +29,19 @@ We implement the compositor as a **bundled standalone sidecar executable** built
 ### 2. Packaging & ExtraResources Configuration
 The sidecar and its companion binaries are built into `vendor/calendar-compositor/dist/calendar-compositor/` (gitignored).
 
-The lead must add the following entry to `electron-builder.yml` under `extraResources`:
+`electron-builder.yml` carries this entry under `extraResources` (shipped since 0.2.0):
 ```yaml
 extraResources:
-  - from: vendor/calendar-compositor/dist
-    to: calendar-compositor
-    filter:
-      - '**/*'
+  - from: "vendor/calendar-compositor/dist/calendar-compositor"
+    to: "calendar-compositor"
 ```
+`from` points at the `calendar-compositor` folder itself, not at `dist`. Copying `dist` would nest the payload one
+level deeper (`calendar-compositor/calendar-compositor/calendar-compositor.exe`) and the runtime resolver in
+`src/main/app/container.ts` would not find it.
+
+`npm run dist` refuses to package when that folder is missing (`vendor/calendar-compositor/ensure.mjs`), because a
+missing `extraResources` source is only a warning in electron-builder and 0.1.0 shipped without the sidecar that way.
+
 When packaged, the application directory layout will resolve:
 ```text
 <resourcesDir>/

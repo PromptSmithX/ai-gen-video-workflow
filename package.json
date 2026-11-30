@@ -1,7 +1,7 @@
 {
   "name": "pod-video-studio",
   "productName": "POD Video Studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "POD Video Studio - generate product review videos from mockups via the approved Muse bridge",
   "main": "out/main/index.js",
@@ -17,8 +17,8 @@
     "build:muse4ai": "node vendor/muse4ai/build.mjs",
     "build:muse4ai:fast": "node vendor/muse4ai/build.mjs --skip-tests",
     "build:compositor": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/calendar-compositor/build.ps1",
-    "dist:dir": "node vendor/muse4ai/ensure.mjs && npm run build && electron-builder --win --dir --config electron-builder.yml",
-    "dist": "node vendor/muse4ai/ensure.mjs && npm run build && electron-builder --win --config electron-builder.yml",
+    "dist:dir": "node vendor/muse4ai/ensure.mjs && node vendor/calendar-compositor/ensure.mjs && npm run build && electron-builder --win --dir --config electron-builder.yml",
+    "dist": "node vendor/muse4ai/ensure.mjs && node vendor/calendar-compositor/ensure.mjs && npm run build && electron-builder --win --config electron-builder.yml",
     "local-proxy": "node tools/local-proxy.mjs"
   },
   "dependencies": {

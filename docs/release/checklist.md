@@ -6,6 +6,33 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
+## Status for 0.2.0 (2026-11-30, internal employee build)
+
+Verified on the build machine for this release:
+
+- §1 Code quality — typecheck green on both projects, `npm run lint` 0 errors (1 pre-existing
+  `react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`), `npm test` 52 files / 490 passed.
+- §2 Supply chain — `npm audit --audit-level=high` and the CycloneDX SBOM (`release/sbom.json`) run as part of the
+  release steps below.
+- §4 Packaging — per-user NSIS, `asar: true`, `deleteAppDataOnUninstall: false`. `npm run dist` now refuses to package
+  without the compositor sidecar (`vendor/calendar-compositor/ensure.mjs`); 0.1.0 shipped without it, so calendar
+  compositing and T-shirt montage stitching were both dead in that build.
+- Packaging hygiene — `prompts/company/concepts/samples/**` is excluded from `extraResources`; it is 588 KB of
+  rendered prompt dumps the app never reads.
+
+**Still open, accepted for this internal build:**
+
+| Gate | State |
+|---|---|
+| §4 Authenticode signing | **Open.** No certificate yet, so the installer is unsigned and SmartScreen warns on every install. Recipients verify the SHA-256 instead — see `employee-install-guide.md`. |
+| FFmpeg licence | **Open.** The bundled build is GPL v3 (`--enable-gpl --enable-version3`); an LGPL build is required before any commercial release. See `docs/sbom/calendar-compositor.md`. |
+| §5 Isolated PC pilot | **Open.** Not yet installed on a clean standard-user machine. |
+| Muse4AI company-wide rollout | **Open.** Pending product-owner approval — `docs/integration/platform-compatibility.md:51`. |
+| Montage on real Muse | **Open.** Never run against a live generation; each failed montage video costs 3 generations of the recipient's weekly quota. |
+| App icon | **Open.** `build/icon.ico` absent, so the default Electron icon ships. |
+
+---
+
 ## 1. Code Quality & Test Verification
 
 - [ ] **Typecheck:** `npm run typecheck` passes with zero errors on both Node (`tsconfig.node.json`) and Web (`tsconfig.web.json`).
