@@ -6,11 +6,23 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
-## Status for 0.2.1 (2026-11-30, internal employee build)
+## Status for 0.2.2 (2026-11-30, internal employee build)
 
-**Artifact:** `POD Video Studio Setup 0.2.1.exe`, 359,593,170 bytes (342.9 MB), built to `D:\pod-release-0.2.1\`
-(see the build machine gotcha below for why not `release/`).
-**SHA-256:** `7D10F81C2B84B35301E74CB9EF1394E2FD4584A56DF58B92675BC7C051207EC3`
+**Artifact:** `POD Video Studio Setup 0.2.2.exe`, 359,595,225 bytes (342.9 MB), built to `C:\pod-release-0.2.2\`
+(not `release/` — see the `.asar` gotcha below; and not `D:` either, which was down to 912 MB free).
+**SHA-256:** `5C3B5FC0A9EC8DCCF3E73C7B524F0FCC530BF9333A9D654847F6C5DD042F9DE5`
+
+Carries company concept library **v6**: the `rights` block (every mode) and `rightsDetail` (composed modes), which
+state that the product is sold under licence and that the garment must match the reference image including its
+sleeve length. Neither has been proven on a live Muse generation yet.
+
+Verified in the package: library v6 with both blocks, the company Master, `calendar-compositor` with its 7 ffmpeg
+DLLs, `muse4ai/Muse4AI.exe`; no `samples/`, no `.env`. **`ffmpeg.exe` and `ffprobe.exe` were executed from inside the
+package with PATH stripped to the system directories and both returned 0.** Launching the unpacked build logged none
+of `video_stitcher_unavailable`, `calendar_compositor_unavailable` or `concept_library_warning`.
+
+_Superseded — 0.2.1: 359,593,170 bytes,
+SHA-256 `7D10F81C2B84B35301E74CB9EF1394E2FD4584A56DF58B92675BC7C051207EC3`._
 
 0.2.1 fixes the shipped-but-unrunnable ffmpeg of 0.2.0 (see "Every bundled binary must be *run*" below). It carries
 the seven ffmpeg DLLs, which is the whole 54 MB size increase. Both `ffmpeg.exe` and `ffprobe.exe` were executed from

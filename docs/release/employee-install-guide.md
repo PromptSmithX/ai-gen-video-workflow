@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.1.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.2.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -26,21 +26,22 @@ Get-FileHash ".\POD Video Studio Setup 0.2.1.exe" -Algorithm SHA256
 Bước này không phải hình thức: bấm qua cảnh báo bảo mật cũng đúng là cách phần mềm độc hại lây lan, nên cách
 duy nhất để bạn an tâm là so mã băm.
 
-## 1b. Nếu bạn đang có bản 0.2.0 và gặp lỗi "could not be joined"
+## 1b. Nâng cấp từ bản cũ
 
-Bản 0.2.0 thiếu vài file thư viện của công cụ ghép video, nên video nhiều cảnh tạo xong nhưng không ghép lại được.
-Bản 0.2.1 sửa lỗi đó.
+Cài 0.2.2 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-**Bạn không mất lượt Muse nào.** Các đoạn clip đã tạo vẫn nằm trên máy bạn.
+Bản 0.2.2 sửa ba thứ so với các bản trước:
 
-1. Cài 0.2.1 đè lên, **không cần gỡ bản cũ**. Video và dữ liệu cũ được giữ nguyên.
-2. Mở app, vào tab **Queue**.
-3. Tìm dòng đang báo *Download failed* và bấm **Retry Download**.
-4. App ghép lại từ các clip có sẵn. **Không có lượt Muse mới nào bị dùng.**
+- **0.2.0 không ghép được video nhiều cảnh.** Nó thiếu vài file thư viện của công cụ ghép. Nếu bạn còn dòng nào báo
+  *Download failed* trong tab **Queue**, hãy bấm **Retry Download** — app ghép lại từ các clip đã có và
+  **không dùng thêm lượt Muse nào**.
+- **Muse hay từ chối tạo video với sản phẩm có hình in bản quyền.** Prompt giờ nói rõ ngay từ đầu rằng sản phẩm
+  được bán theo giấy phép hợp lệ.
+- **Áo dài tay đôi khi bị tạo thành áo cộc tay.** Prompt giờ bắt bám đúng kiểu áo trong ảnh bạn tải lên.
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.1.exe`.
+1. Mở file `POD Video Studio Setup 0.2.2.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
