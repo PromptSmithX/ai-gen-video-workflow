@@ -127,6 +127,11 @@ function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknow
 export class SqliteJobRepository implements JobRepository {
   constructor(private readonly db: DatabaseSync) {}
 
+  listSkusForDatePrefix(prefix: string): string[] {
+    const rows = this.db.prepare('SELECT DISTINCT sku_snapshot FROM jobs WHERE sku_snapshot LIKE ?').all(`${prefix}-%`) as Array<{ sku_snapshot: string }>;
+    return rows.map((row) => row.sku_snapshot);
+  }
+
   listRecentCreativePlans(templateId: string, limit: number): CreativePlan[] {
     const stmt = this.db.prepare(`
       SELECT creative_plan_json FROM jobs

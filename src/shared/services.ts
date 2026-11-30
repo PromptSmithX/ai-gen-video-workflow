@@ -102,6 +102,7 @@ export interface JobRepository {
    * Jobs without a stored plan are skipped. Feeds the concept planner's anti-repeat.
    */
   listRecentCreativePlans(templateId: string, limit: number): CreativePlan[];
+  listSkusForDatePrefix(prefix: string): string[];
 }
 
 export interface AssetRepository {

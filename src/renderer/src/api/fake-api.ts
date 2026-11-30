@@ -765,6 +765,7 @@ export class FakeApiStore {
       },
 
       jobs: {
+        nextSku: async () => ({ ok: true, data: { sku: `20260101-${String(this.jobs.size + 1).padStart(3, '0')}` } }),
         create: async (input: CreateJobInput) => {
           // Idempotent per clientRequestId
           for (const view of this.jobs.values()) {
