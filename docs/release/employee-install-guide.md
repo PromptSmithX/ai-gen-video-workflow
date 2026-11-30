@@ -1,0 +1,110 @@
+# POD Video Studio — hướng dẫn cài và dùng
+
+Dành cho người nhận bản cài. Đọc hết một lượt trước khi bắt đầu, khoảng 3 phút.
+
+## Bạn cần gì
+
+- Máy Windows 10 hoặc 11.
+- **Một tài khoản muse.ai của riêng bạn.** App sẽ mở cửa sổ đăng nhập; bạn tự đăng nhập ở đó. App không
+  giữ mật khẩu của bạn.
+- Khoảng 1,5 GB trống.
+
+Không cần cài thêm gì khác: không cần ffmpeg, không cần Python, không cần tự cài Muse4AI. Mọi thứ nằm trong
+file cài.
+
+## 1. Kiểm tra file trước khi mở
+
+File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước khi bỏ qua cảnh báo đó, hãy tự kiểm file đúng là
+bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
+
+```powershell
+Get-FileHash ".\POD Video Studio Setup 0.2.2.exe" -Algorithm SHA256
+```
+
+Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
+
+Bước này không phải hình thức: bấm qua cảnh báo bảo mật cũng đúng là cách phần mềm độc hại lây lan, nên cách
+duy nhất để bạn an tâm là so mã băm.
+
+## 1b. Nâng cấp từ bản cũ
+
+Cài 0.2.2 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+
+Bản 0.2.2 sửa ba thứ so với các bản trước:
+
+- **0.2.0 không ghép được video nhiều cảnh.** Nó thiếu vài file thư viện của công cụ ghép. Nếu bạn còn dòng nào báo
+  *Download failed* trong tab **Queue**, hãy bấm **Retry Download** — app ghép lại từ các clip đã có và
+  **không dùng thêm lượt Muse nào**.
+- **Muse hay từ chối tạo video với sản phẩm có hình in bản quyền.** Prompt giờ nói rõ ngay từ đầu rằng sản phẩm
+  được bán theo giấy phép hợp lệ.
+- **Áo dài tay đôi khi bị tạo thành áo cộc tay.** Prompt giờ bắt bám đúng kiểu áo trong ảnh bạn tải lên.
+
+## 2. Cài
+
+1. Mở file `POD Video Studio Setup 0.2.2.exe`.
+2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
+3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
+
+Nếu máy có phần mềm diệt virus chặn file, báo lại người gửi thay vì tự tắt phần mềm đó.
+
+## 3. Lần chạy đầu
+
+Mở **POD Video Studio**. Màn hình **Set up Muse** hiện ra với ba bước, app tự làm hai bước đầu.
+
+1. Bấm **Sign in to Muse**.
+2. Một cửa sổ Muse4AI mở ra. Đăng nhập muse.ai bằng tài khoản của bạn trong cửa sổ đó.
+3. Màn hình tự đóng khi xong. Từ đó trở đi vào thẳng **Create video**, kể cả sau khi khởi động lại máy.
+
+Nếu máy bạn đã có Muse4AI bản khác đang chạy, app sẽ hiện **Use the bundled version**. Bấm vào đó; tài khoản và
+thiết lập Muse4AI cũ của bạn không bị mất.
+
+## 4. Tạo video
+
+1. Kéo ảnh mockup áo vào vùng upload.
+2. **Mã SKU đã được điền sẵn** dạng `20261130-001` và không sửa được. Mỗi video một mã, mã tự tăng.
+   **Lưu ý: mã này do app tự sinh theo ngày, không phải mã sản phẩm trên sàn.** Nếu bạn cần đối chiếu, hãy tự ghi
+   lại mã nào ứng với sản phẩm nào.
+3. Điền **Product name** nếu muốn.
+4. Bấm **Generate video**.
+
+Thời gian và lượt dùng:
+
+| Loại video | Thời gian | Lượt Muse |
+|---|---|---|
+| Video ghép nhiều cảnh | 5–7 phút | **3 lượt** |
+| Video một cảnh | 2–3 phút | 1 lượt |
+
+Khoảng 70% video sẽ là loại ghép nhiều cảnh. Lượt tính vào quota tuần của **tài khoản muse.ai của bạn**, nên đừng
+bấm tạo hàng loạt rồi bỏ đi.
+
+App chỉ chạy **một video một lúc**. Các video khác xếp hàng trong tab **Queue**.
+
+## 5. Video lưu ở đâu
+
+```
+Documents\POD_VIDEO_LIBRARY\<mã SKU>\videos\
+```
+
+Xem lại trong tab **Library**. Gỡ app **không** xoá thư mục này.
+
+Dữ liệu app (cơ sở dữ liệu, log) ở `%APPDATA%\POD Video Studio\`, cũng được giữ lại khi gỡ hoặc cập nhật.
+
+## 6. Vài điều để không bị bất ngờ
+
+- **Giao diện tiếng Anh.** Chưa có bản tiếng Việt.
+- **Không có tab Admin.** Bạn không đổi được thiết lập; muốn đổi thì cần bản cài mới từ người gửi.
+- **Không xem được nội dung prompt.** App tự dựng prompt và gửi đi; phần đó là tài sản của công ty.
+- Nếu nút **Generate video** bị mờ, nhìn dòng chữ ngay trên nút: app đang báo lý do, thường là chưa upload ảnh
+  hoặc chưa đăng nhập Muse.
+- Nếu hiện *"This video cannot be generated with the current settings. Please contact an administrator."* thì không
+  phải lỗi của bạn — báo lại người gửi.
+
+## 7. Khi có lỗi
+
+Gửi lại cho người phụ trách:
+
+1. Toàn bộ thư mục `%APPDATA%\POD Video Studio\logs\` (gõ đúng chuỗi đó vào thanh địa chỉ File Explorer).
+2. Mã SKU của video bị lỗi.
+3. Thông báo lỗi bạn thấy trên màn hình.
+
+Log **không** chứa mật khẩu, khoá API hay nội dung prompt, nên gửi đi là an toàn.

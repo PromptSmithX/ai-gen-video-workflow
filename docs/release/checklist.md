@@ -6,6 +6,114 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
+## Status for 0.2.2 (2026-11-30, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.2.exe`, 359,595,225 bytes (342.9 MB), built to `C:\pod-release-0.2.2\`
+(not `release/` — see the `.asar` gotcha below; and not `D:` either, which was down to 912 MB free).
+**SHA-256:** `5C3B5FC0A9EC8DCCF3E73C7B524F0FCC530BF9333A9D654847F6C5DD042F9DE5`
+
+Carries company concept library **v6**: the `rights` block (every mode) and `rightsDetail` (composed modes), which
+state that the product is sold under licence and that the garment must match the reference image including its
+sleeve length. Neither has been proven on a live Muse generation yet.
+
+Verified in the package: library v6 with both blocks, the company Master, `calendar-compositor` with its 7 ffmpeg
+DLLs, `muse4ai/Muse4AI.exe`; no `samples/`, no `.env`. **`ffmpeg.exe` and `ffprobe.exe` were executed from inside the
+package with PATH stripped to the system directories and both returned 0.** Launching the unpacked build logged none
+of `video_stitcher_unavailable`, `calendar_compositor_unavailable` or `concept_library_warning`.
+
+_Superseded — 0.2.1: 359,593,170 bytes,
+SHA-256 `7D10F81C2B84B35301E74CB9EF1394E2FD4584A56DF58B92675BC7C051207EC3`._
+
+0.2.1 fixes the shipped-but-unrunnable ffmpeg of 0.2.0 (see "Every bundled binary must be *run*" below). It carries
+the seven ffmpeg DLLs, which is the whole 54 MB size increase. Both `ffmpeg.exe` and `ffprobe.exe` were executed from
+inside the package with PATH stripped to the system directories and returned 0.
+
+**0.2.0 is withdrawn: do not distribute it.** Montage generates its three Muse clips and then always fails to join
+them on any machine without ffmpeg installed.
+
+_Superseded entry — 0.2.0: 302,803,808 bytes,
+SHA-256 `BB0225B3AD920179B95F39E21BF3F02D60B7A583D4393DBF27668FD3D624DC81`._
+
+Package contents verified in `win-unpacked/resources/`: concept library `v3` with its montage block, the company
+Prompt Master, `calendar-compositor/{calendar-compositor,ffmpeg,ffprobe}.exe`, `muse4ai/Muse4AI.exe`; no
+`prompts/company/concepts/samples/`, and no `.env` anywhere in the package. Launching the unpacked build provisioned
+the bundled Muse4AI (`muse4ai.key_received`) and logged none of `video_stitcher_unavailable`,
+`calendar_compositor_unavailable` or `concept_library_warning`.
+
+Verified on the build machine for this release:
+
+- §1 Code quality — typecheck green on both projects, `npm run lint` 0 errors (1 pre-existing
+  `react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`), `npm test` 52 files / 490 passed.
+- §2 Supply chain — `npm audit --audit-level=high` and the CycloneDX SBOM (`release/sbom.json`) run as part of the
+  release steps below.
+- §4 Packaging — per-user NSIS, `asar: true`, `deleteAppDataOnUninstall: false`. `npm run dist` now refuses to package
+  without the compositor sidecar (`vendor/calendar-compositor/ensure.mjs`); 0.1.0 shipped without it, so calendar
+  compositing and T-shirt montage stitching were both dead in that build.
+- Packaging hygiene — `prompts/company/concepts/samples/**` is excluded from `extraResources`; it is 588 KB of
+  rendered prompt dumps the app never reads.
+
+### Every bundled binary must be *run* on the build machine, not merely found
+
+`fs.existsSync` proves nothing. 0.2.0 shipped `ffmpeg.exe` and `ffprobe.exe` from a **shared** ffmpeg build without
+the seven `av*`/`sw*` DLLs they load. The files were there, so `createStitcher()` logged no warning and the packaged
+app looked healthy — **on the build machine, which has `C:\ffmpeg\bin` on the machine PATH**. On an employee's clean
+machine every montage generated its clips and then failed to join them.
+
+The signature to recognise: exit status `-1073741515` / `3221225781` = `0xC0000135` = `STATUS_DLL_NOT_FOUND`, with no
+output at all.
+
+Guards now in place:
+
+- `vendor/calendar-compositor/ensure.mjs` runs `ffmpeg -version` and `ffprobe -version` with PATH stripped to the
+  system directories before `npm run dist` is allowed to proceed. That is as close to a clean machine as the build
+  host can get.
+- `tools/calendar-compositor/build.ps1` copies every DLL from the ffmpeg bin directory and throws when it finds none.
+- `AppContainer.probeVideoTools()` executes the bundled ffmpeg once at startup and logs
+  `video_stitcher_unavailable` with the real reason, so the log stops being silent about it.
+
+**Rule for any future bundled binary:** verify it the same way — execute it with a sanitised PATH on the build
+machine, and have the build refuse when it cannot start.
+
+### Build machine gotcha: `.asar` files under the repo get locked
+
+`npm run dist` fails at the Electron unpack step with:
+
+```
+EPERM: rename 'release\win-unpacked.tmp' -> 'release\win-unpacked'
+EBUSY: unlink '...\win-unpacked.tmp\resources\default_app.asar'
+```
+
+Cause: any Electron app that has this repo open — VS Code, Orca — runs a file watcher over it, and Electron's asar
+layer opens **any** path ending in `.asar` as an archive and keeps the handle in a process-wide cache for the rest of
+that process's life. electron-builder extracts `default_app.asar` into the output folder, the watcher touches it, the
+handle is taken, and the folder can no longer be renamed or deleted. It is reproducible in isolation: copy any file to
+`<repo>\release\x.asar` and it is locked within half a second, while the same bytes as `x.txt` delete fine.
+
+It is **not** antivirus, not a stale `win-unpacked`, not a hard link, and not the app's own dev session — all four were
+ruled out by test on 2026-11-30.
+
+Fix: build to an output directory **outside** the repo, which no editor is watching:
+
+```powershell
+npx electron-builder --win --config electron-builder.yml -c.directories.output=D:/pod-release-0.2.0
+```
+
+Closing the editors instead also works. Note that `release/` may keep locked leftovers from a failed attempt; they
+clear when the editor that holds them exits.
+
+**Still open, accepted for this internal build:**
+
+| Gate | State |
+|---|---|
+| §4 Authenticode signing | **Open.** No certificate yet, so the installer is unsigned and SmartScreen warns on every install. Recipients verify the SHA-256 instead — see `employee-install-guide.md`. |
+| FFmpeg licence | **Open.** The bundled build is GPL v3 (`--enable-gpl --enable-version3`); an LGPL build is required before any commercial release. See `docs/sbom/calendar-compositor.md`. |
+| §5 Isolated PC pilot | **Open.** Not yet installed on a clean standard-user machine. |
+| Muse4AI company-wide rollout | **Open.** Pending product-owner approval — `docs/integration/platform-compatibility.md:51`. |
+| Montage on real Muse | **Open.** Never run against a live generation; each failed montage video costs 3 generations of the recipient's weekly quota. |
+| App icon | **Open.** `build/icon.ico` absent, so the default Electron icon ships. |
+
+---
+
 ## 1. Code Quality & Test Verification
 
 - [ ] **Typecheck:** `npm run typecheck` passes with zero errors on both Node (`tsconfig.node.json`) and Web (`tsconfig.web.json`).

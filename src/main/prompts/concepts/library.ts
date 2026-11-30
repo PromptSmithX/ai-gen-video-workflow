@@ -27,6 +27,10 @@ export interface LoadedConceptLibrary {
     negatives: string;
     output: string;
     outputMultiShot?: string;
+    /** Rights/licensing statement placed before everything else; absent when the library declares no such block. */
+    rights?: string;
+    /** Longer rights statement, appended to `rights` for composed modes only (a preset mode has no room). */
+    rightsDetail?: string;
   };
   modeBlocks: Record<string, ModeBlockSections>;
   modeVariations: Record<string, string>;
@@ -261,6 +265,8 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const negativesText = readFileSafe(realBaseDir, manifest.blocks.negatives);
     const outputText = readFileSafe(realBaseDir, manifest.blocks.output);
     const outputMultiShot = manifest.blocks.outputMultiShot ? readFileSafe(realBaseDir, manifest.blocks.outputMultiShot) : undefined;
+    const rights = manifest.blocks.rights ? readFileSafe(realBaseDir, manifest.blocks.rights) : undefined;
+    const rightsDetail = manifest.blocks.rightsDetail ? readFileSafe(realBaseDir, manifest.blocks.rightsDetail) : undefined;
 
     // core contains exactly one {{category_rules}}
     const coreMatches = coreText.match(/\{\{\s*category_rules\s*\}\}/g);
@@ -353,6 +359,8 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
           negatives: negativesText,
           output: outputText,
           ...(outputMultiShot ? { outputMultiShot } : {}),
+          ...(rights ? { rights } : {}),
+          ...(rightsDetail ? { rightsDetail } : {}),
         },
         modeBlocks,
         modeVariations,

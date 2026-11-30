@@ -13,6 +13,22 @@ const PLACEHOLDER_DIR = path.resolve(__dirname, '../../../../prompts/concepts/ts
 const COMPANY_DIR = path.resolve(__dirname, '../../../../prompts/company/concepts/tshirt');
 const COMPANY_MASTER = path.resolve(__dirname, '../../../../prompts/company/tshirt-review-v2.md');
 
+/**
+ * Every prompt now opens with the library's rights block. Asserts it is there and returns what follows, so the
+ * checks below still compare the rest against the Master. The text is read from the library at runtime: nothing
+ * proprietary is written into this repo.
+ */
+function stripRights(text: string, dir = COMPANY_DIR): string {
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'library.json'), 'utf8')) as {
+    blocks: { rights?: string };
+  };
+  if (!manifest.blocks.rights) return text;
+  const rights = fs.readFileSync(path.join(dir, manifest.blocks.rights), 'utf8').trim();
+  expect(rights.length).toBeGreaterThan(0);
+  expect(text.startsWith(`${rights}\n\n`)).toBe(true);
+  return text.slice(rights.length + 2);
+}
+
 function sharesTag(a: ConceptOption, b: ConceptOption, tags: string[]): boolean {
   const ta = a.tags.filter((t) => tags.includes(t));
   const tb = b.tags.filter((t) => tags.includes(t));
@@ -267,20 +283,22 @@ describe('concepts exhaustive test', () => {
       expect(res.quality.passed).toBe(true);
       expect(res.chars).toBeLessThanOrEqual(32000);
 
-      // Held-review keeps the company Master: verbatim when the script has no presetPatches, otherwise verbatim up
-      // to the first patched line, with every patch applied after it. Every expected string is read from the
-      // company Master and library.json at runtime, so no proprietary text is hard-coded in this repo.
+      // The rights block leads every prompt, so held-review now reads: rights, then the company Master. The Master
+      // itself is still verbatim when the script has no presetPatches, otherwise verbatim up to the first patched
+      // line with every patch applied after it. Every expected string is read from the company Master and
+      // library.json at runtime, so no proprietary text is hard-coded in this repo.
       if (mode.id === 'held-review') {
         const master = service.getTemplate('tshirt-review').body.trim();
+        const afterRights = stripRights(res.text);
         const patches = mode.scripts.find((s) => s.id === plan.scriptId)?.presetPatches ?? [];
         if (patches.length === 0) {
-          expect(res.text.startsWith(master)).toBe(true);
+          expect(afterRights.startsWith(master)).toBe(true);
         } else {
           const firstLine = patches.find((p) => p.op === 'replaceLine')?.find;
           expect(firstLine, 'a patched script needs at least one replaceLine').toBeDefined();
           const firstPatched = master.indexOf(`\n${firstLine}\n`);
           expect(firstPatched).toBeGreaterThan(0);
-          expect(res.text.startsWith(master.slice(0, firstPatched))).toBe(true);
+          expect(afterRights.startsWith(master.slice(0, firstPatched))).toBe(true);
           for (const patch of patches) {
             if (patch.op === 'replaceLine') {
               expect(res.text).toContain(patch.replace);
@@ -314,6 +332,42 @@ describe('concepts exhaustive test', () => {
 
       expect(secondRender.text).toBe(res.text);
     }
+  });
+
+  it.skipIf(!companyExists)('the company rights block leaves headroom under the 32,000 character limit', () => {
+    const libRes = loadConceptLibrary(COMPANY_DIR);
+    if (!('library' in libRes)) throw new Error('Company library failed to load');
+    const lib = libRes.library;
+    const rights = lib.texts.rights?.trim();
+    expect(rights, 'the company library declares a rights block').toBeDefined();
+
+    const service = createPromptService({
+      builtinDir,
+      adminDir,
+      companyMasterPath: COMPANY_MASTER,
+      conceptLibraryDir: COMPANY_DIR,
+    });
+
+    let longest = 0;
+    for (const plan of generateCompatiblePlans(lib)) {
+      const res = service.render({
+        templateId: 'tshirt-concepts',
+        variables: { sku: 'SKU-0001', product_category: 'T-shirt', product_name: 'Test product' },
+        categoryGroup: 'apparel',
+        maxChars: 32000,
+        supportsDuration: false,
+        supportsAspectRatio: false,
+        concept: { plan },
+      });
+      expect(res.text.startsWith(rights!)).toBe(true);
+      longest = Math.max(longest, res.chars);
+    }
+
+    // held-review is the long one: master + variation + cast + scene, and now the rights block on top of that.
+    // Keep the margin visible, so a future rights block that eats it fails here with a number instead of a
+    // generic "prompt too long" at generation time.
+    const margin = 32000 - longest;
+    expect(margin, `longest company prompt is ${longest} chars, only ${margin} under the limit`).toBeGreaterThan(150);
   });
 
   const companyHasMontage =
@@ -408,7 +462,9 @@ describe('concepts exhaustive test', () => {
           parts!.forEach((part, index) => {
             expect(part.length).toBeLessThanOrEqual(32000);
             expect(part).not.toContain('HARD CUT');
-            if (assignment[index] === 'held-review') expect(part.startsWith(master)).toBe(true);
+            // Every clip of a montage carries the rights block, and held-review keeps the Master right after it.
+            const afterRights = stripRights(part);
+            if (assignment[index] === 'held-review') expect(afterRights.startsWith(master)).toBe(true);
           });
           expect(service.render({ ...args, concept: { plan } }).text).toBe(res.text);
           rendered += 1;

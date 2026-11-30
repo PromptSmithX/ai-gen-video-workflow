@@ -5,8 +5,12 @@ directories:
 files:
   - "out/**"
 extraResources:
+  # concepts/samples/** are rendered prompt dumps kept for human review; the app never reads them at runtime.
   - from: "prompts"
     to: "prompts"
+    filter:
+      - "**/*"
+      - "!company/concepts/samples/**"
   - from: "vendor/muse4ai/dist"
     to: "muse4ai"
   # Calendar artwork compositor sidecar (built by `npm run build:compositor`; see ADR-004)

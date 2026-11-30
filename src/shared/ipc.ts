@@ -227,6 +227,7 @@ export interface PodApi {
     setDefault(input: z.infer<typeof SetDefaultTemplateInput>): Promise<IpcResult<void>>;
   };
   jobs: {
+    nextSku?(): Promise<IpcResult<{ sku: string }>>;
     /** Idempotent per clientRequestId: a duplicate call returns the existing job. */
     create(input: CreateJobInput): Promise<IpcResult<JobView>>;
     list(input?: JobListInput): Promise<IpcResult<JobView[]>>;

@@ -30,6 +30,7 @@ const api: PodApi = {
     setDefault: (input) => ipcRenderer.invoke(IPC.promptsSetDefault, input),
   },
   jobs: {
+    nextSku: () => ipcRenderer.invoke(IPC.jobsNextSku),
     create: (input) => ipcRenderer.invoke(IPC.jobsCreate, input),
     list: (input) => ipcRenderer.invoke(IPC.jobsList, input),
     get: (input) => ipcRenderer.invoke(IPC.jobsGet, input),

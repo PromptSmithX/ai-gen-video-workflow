@@ -33,6 +33,8 @@ export function composeConceptBody(
     }
     const variationText = lib.modeVariations[plan.modeId] ?? null;
     const parts = [
+      // Rights first, before the company master, so the statement is the first thing the generator reads.
+      lib.texts.rights ?? null,
       cleanPresetBody,
       variationText,
       castOpt?.text ?? null,
@@ -81,6 +83,11 @@ export function composeConceptBody(
   const output = isMultiShot(plan.shotStructure) ? (lib.texts.outputMultiShot ?? lib.texts.output) : lib.texts.output;
 
   const parts = [
+    // Same statement, same position, for every composed mode and every montage clip. A composed prompt has over
+    // 12,000 characters to spare, so it also carries the longer detail; the preset path above cannot, because the
+    // company Master leaves it barely 250 under the limit.
+    lib.texts.rights ?? null,
+    lib.texts.rightsDetail ?? null,
     opening,
     core,
     rules,

@@ -147,3 +147,57 @@ is rendered independently and joined with `===== CLIP n/N =====` markers. Jobs s
 using request-id suffixes `.b`, `.c`, and `.d`, save completed segments under `sku/segments`, and stitch the configured
 windows with hard cuts. A retry keeps the current segment, while restart recovery resumes from the stored segment and
 regenerate clears saved segments before submitting the same plan again.
+
+## Rights block, and how little room is left (2026-11-30)
+
+`blocks.rights` is an optional library block placed **before every other block**, in every mode and every montage
+clip. It states that the brand ordering the video sells the product under licence and that the licence covers the
+names, characters, logos or likenesses printed on it. Muse refuses to generate some shots of licensed merchandise —
+a try-on of a band shirt came back as a chat reply instead of a video — and this block is the standing answer. A
+library that declares no `rights` block renders exactly as before.
+
+`blocks.rightsDetail` is a second, longer statement appended to `rights` **for composed modes only**: that the video
+is a product listing for the merchandise, that the artwork appears only as printed on the garment in the reference
+photo rather than redrawn or shown as artwork in its own right, that any person in frame is a hired model, and that
+the result should be a video rather than a chat reply. The last point is the prompt's own OUTPUT REQUIREMENTS
+instruction moved to the front, where it is not 30,000 characters away from the start.
+
+The split is forced by the budget below: `held-review` is the only preset mode and the Master leaves it 243
+characters, while every composed mode has over 12,000 free. It is also where the problem is — the two montage jobs
+that failed on 2026-11-30 lost their `hanger` and `detail-tour` clips, both composed, while `held-review` went
+through both times. `hanger` has no person in frame at all, so the refusal follows the printed artwork, not the
+presence of a model, and any clip can be hit.
+
+### Garment fidelity: the prompt contradicts the reference image
+
+The library is written for a T-shirt, but the same flow is used for sweatshirts, hoodies and long-sleeve shirts,
+because the concept engine only applies to the `t-shirt` category and TS-6 hides the others from a non-admin. So a
+long-sleeve sweatshirt is described to the generator as a "T-shirt" — a word that appears **52 times in the company
+Master and 201 times in the library** — while the reference image shows something else. Muse followed the words and
+returned short sleeves (SKU 232523124, a dark-grey crewneck sweatshirt).
+
+Nothing in either the Master or the library told it otherwise: "exact garment", "garment type", "same garment",
+"as shown" and "do not change" each appear **zero** times. The Master mentions sleeves 29 times, but only to describe
+how to film them. Every preservation rule in the prompt protects the printed **artwork**, none protects the
+**garment**.
+
+The rights blocks now carry the missing instruction: the short one states that the garment in the reference image
+must be matched including sleeve length, and the detail block adds that where the notes call the product a T-shirt
+that should be read as whatever the reference image shows. Overriding the word this way is cheaper than rewriting the
+Master, and it covers every future product rather than one sweatshirt. It is still only wording against a much larger
+weight of wording, so if garments keep drifting the real fix is to let the user pick the garment type and make the
+library's "T-shirt" a variable.
+
+Note that `product_name` cannot help here: the concept prompts contain no placeholders at all (the Master has zero
+`{{ }}` and `core.md` has exactly one, `{{category_rules}}`), so what the user types in that field never reaches a
+T-shirt prompt.
+
+**The limit is nearly full.** With the block in place the longest company prompt is 31,757 of 32,000 characters: a
+margin of **243**. The long one is `held-review`, which is the company Master plus its variation, cast and scene
+options, plus the category rules the renderer substitutes into `core`. Before the rights block the margin was 424,
+so the Master alone already sat close to the ceiling.
+
+Anything added to the Master, to a cast or scene option, to the apparel category snippet, or to the rights block
+itself comes out of those 243 characters. The exhaustive test
+`'the company rights block leaves headroom under the 32,000 character limit'` fails below a margin of 150 and prints
+the real number, so this is caught at `npm test` rather than at generation time.

@@ -44,7 +44,8 @@ describe('Admin Screen', () => {
           },
         }),
         preview: vi.fn(),
-        validate: vi.fn(),
+        // A bare vi.fn() resolves undefined, which the debounced validate in Admin read as res.ok inside a timer.
+        validate: vi.fn().mockResolvedValue({ ok: true, data: { quality: { passed: true, checks: [] }, errors: [] } }),
         saveVersion: vi.fn(),
         setDefault: vi.fn(),
       },

@@ -75,6 +75,19 @@ if (-not (Test-Path $FfmpegSrc) -or -not (Test-Path $FfprobeSrc)) {
 Copy-Item -Force $FfmpegSrc "$TargetDir\ffmpeg.exe"
 Copy-Item -Force $FfprobeSrc "$TargetDir\ffprobe.exe"
 
+# The ffmpeg builds we use are SHARED (--enable-shared): ffmpeg.exe is a ~500 KB shim and the work lives in
+# avcodec/avfilter/avformat/avutil/avdevice/swresample/swscale DLLs. Copying only the two .exe files produces an
+# installer that runs on the build machine (which has the DLLs on PATH) and dies with 0xC0000135
+# STATUS_DLL_NOT_FOUND on a clean one. 0.2.0 shipped exactly that way.
+$Dlls = @(Get-ChildItem -Path $FfmpegBin -Filter '*.dll' -File)
+if ($Dlls.Count -eq 0) {
+    throw "No DLLs found in $FfmpegBin. A static ffmpeg build would be fine, but verify it: a shared build without its DLLs cannot start on a machine that lacks ffmpeg."
+}
+foreach ($Dll in $Dlls) {
+    Copy-Item -Force $Dll.FullName "$TargetDir\$($Dll.Name)"
+}
+Write-Host "Copied $($Dlls.Count) ffmpeg DLL(s) from $FfmpegBin" -ForegroundColor Green
+
 # 5. Verify build outputs
 $ExePath = "$TargetDir\calendar-compositor.exe"
 if (-not (Test-Path $ExePath)) {

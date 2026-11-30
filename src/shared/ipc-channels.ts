@@ -20,6 +20,7 @@ export const IPC = {
   promptsSaveVersion: 'prompts:saveVersion',
   promptsSetDefault: 'prompts:setDefault',
   jobsCreate: 'jobs:create',
+  jobsNextSku: 'jobs:nextSku',
   jobsList: 'jobs:list',
   jobsGet: 'jobs:get',
   jobsRetry: 'jobs:retry',

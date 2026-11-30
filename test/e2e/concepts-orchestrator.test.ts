@@ -731,7 +731,14 @@ No fake claims, ratings, or badges.`;
       expect(posts).toHaveLength(1);
       const postBody = posts[0]!.jsonBody as Record<string, unknown>;
       const sentText = String(postBody['prompt']);
-      expect(sentText.startsWith(master.body.trim())).toBe(true);
+      // What Muse actually receives: the rights block, then the company Master verbatim. Both strings are read
+      // from the company files at runtime, so no proprietary text is hard-coded here.
+      const manifest = JSON.parse(fs.readFileSync(companyLibPath, 'utf8')) as { blocks: { rights?: string } };
+      expect(manifest.blocks.rights, 'the company library declares a rights block').toBeDefined();
+      const rights = fs
+        .readFileSync(path.join(path.dirname(companyLibPath), manifest.blocks.rights!), 'utf8')
+        .trim();
+      expect(sentText.startsWith(`${rights}\n\n${master.body.trim()}`)).toBe(true);
 
       stack.orchestrator.stop();
     });

@@ -5,7 +5,7 @@
   "placeholder": true,
   "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/tshirt/ replaces it.",
   "durationSeconds": 10,
-  "blocks": { "core": "core.md", "negatives": "negatives.md", "output": "output.md", "outputMultiShot": "output-multishot.md" },
+  "blocks": { "core": "core.md", "negatives": "negatives.md", "output": "output.md", "outputMultiShot": "output-multishot.md", "rights": "rights.md", "rightsDetail": "rights-detail.md" },
   "shotMix": { "multiShotShare": 70 },
   "shotForbiddenPhrases": { "single": ["HARD CUT"], "multi": ["continuous, uninterrupted", "no scene cuts"] },
   "sections": {

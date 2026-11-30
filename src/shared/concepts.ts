@@ -260,7 +260,23 @@ export const ConceptLibraryManifestSchema = z.object({
   /** Seconds the scripts are written for (informational: Muse has no duration field). */
   durationSeconds: z.number().int().positive().max(60),
   /** Library-wide blocks: A (core, holds `{{category_rules}}`), H (negatives) and I (output). */
-  blocks: z.object({ core: ConceptFileSchema, negatives: ConceptFileSchema, output: ConceptFileSchema, outputMultiShot: ConceptFileSchema.optional() }),
+  blocks: z.object({
+    core: ConceptFileSchema,
+    negatives: ConceptFileSchema,
+    output: ConceptFileSchema,
+    outputMultiShot: ConceptFileSchema.optional(),
+    /**
+     * Optional block placed before every other block, in every mode and every montage clip: the standing
+     * statement of who owns the product and under what licence its printed artwork is used. A library without
+     * it renders exactly as before.
+     */
+    rights: ConceptFileSchema.optional(),
+    /**
+     * Longer rights statement appended to `rights`, for composed modes only. A preset mode carries the company
+     * Master, which leaves barely 250 characters under the 32,000 limit; composed modes have over 12,000 free.
+     */
+    rightsDetail: ConceptFileSchema.optional(),
+  }),
   shotMix: z.object({ multiShotShare: z.number().int().min(0).max(100) }).optional(),
   shotForbiddenPhrases: z.object({ single: z.array(z.string().min(1).max(200)).max(50).default([]), multi: z.array(z.string().min(1).max(200)).max(50).default([]) }).optional(),
   montage: z.object({ sourceSeconds: z.number().positive().max(60), defaultWindow: ConceptMontageWindowSchema, recipes: z.array(ConceptMontageRecipeSchema).min(1).max(20) }).optional(),

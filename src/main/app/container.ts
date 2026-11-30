@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { safeStorage } from 'electron';
 import { CONCEPT_TEMPLATE_ID } from '@shared/concepts';
+import { nextDatedSku } from '@shared/domain';
 import type { AdminSettings, AppConfig, BundledResources } from '@shared/config';
 import type { DiagnosticsPreview, PlatformCompatibility, ProviderStatus } from '@shared/ipc';
 import type { MuseProvider, ProviderCapabilities } from '@shared/provider';
@@ -15,7 +16,12 @@ import { buildDiagnostics } from '../infra/diagnostics';
 import { createLogger } from '../infra/logging';
 import { createMediaLibrary } from '../infra/media';
 import { createElectronBoardRenderer, createElectronImageEncoder } from '../infra/media/electron-image-encoder';
-import { createFfmpegStitcher, createUnavailableStitcher, type VideoStitcher } from '../infra/media/stitch';
+import {
+  createFfmpegStitcher,
+  createUnavailableStitcher,
+  ffmpegStartFailure,
+  type VideoStitcher,
+} from '../infra/media/stitch';
 import { createCalendarCompositor } from '../infra/compositor';
 import { createPromptService, type PromptServiceInstance } from '../prompts';
 import { createMuseProvider } from '../providers/muse';
@@ -230,6 +236,12 @@ export class AppContainer {
     return isAdmin(this.config, this.employeeId);
   }
 
+  nextSku(): string {
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    return nextDatedSku(ymd, this.db.jobs.listSkusForDatePrefix(ymd));
+  }
+
   async getProviderStatus(): Promise<ProviderStatus> {
     const state = await this.provider.getConnectionState();
     let capabilities: ProviderCapabilities | null;
@@ -367,13 +379,36 @@ export class AppContainer {
     };
   }
 
-  /** ffmpeg/ffprobe bundled next to the compositor sidecar; joins the two clips of two-clip calendar jobs. */
-  private createStitcher(): VideoStitcher {
+  /** Where the bundled ffmpeg/ffprobe live: beside the compositor sidecar, packaged or not. */
+  private videoToolPaths(): { ffmpegExe: string; ffprobeExe: string } {
     const dir = this.isPackaged
       ? path.join((process as unknown as { resourcesPath?: string }).resourcesPath ?? this.appPath, 'calendar-compositor')
       : path.join(this.appPath, 'vendor', 'calendar-compositor', 'dist', 'calendar-compositor');
-    const ffmpegExe = path.join(dir, 'ffmpeg.exe');
-    const ffprobeExe = path.join(dir, 'ffprobe.exe');
+    return { ffmpegExe: path.join(dir, 'ffmpeg.exe'), ffprobeExe: path.join(dir, 'ffprobe.exe') };
+  }
+
+  /**
+   * Existence is not runnability. 0.2.0 shipped ffmpeg.exe without the DLLs of the shared build it came from:
+   * createStitcher() saw the file, logged nothing, and every montage failed to stitch on machines that do not
+   * have ffmpeg installed. Running it once at startup makes the log say what is actually wrong.
+   */
+  async probeVideoTools(): Promise<void> {
+    const { ffmpegExe } = this.videoToolPaths();
+    if (!fs.existsSync(ffmpegExe)) return; // createStitcher already warned about the missing file.
+    try {
+      await new Promise<void>((resolve, reject) => {
+        execFile(ffmpegExe, ['-version'], { windowsHide: true, timeout: 20_000 }, (err) =>
+          err ? reject(err) : resolve()
+        );
+      });
+    } catch (err) {
+      this.logger.warn('video_stitcher_unavailable', { reason: ffmpegStartFailure(err) ?? 'probe_failed' });
+    }
+  }
+
+  /** ffmpeg/ffprobe bundled next to the compositor sidecar; joins the two clips of two-clip calendar jobs. */
+  private createStitcher(): VideoStitcher {
+    const { ffmpegExe, ffprobeExe } = this.videoToolPaths();
     if (!fs.existsSync(ffmpegExe) || !fs.existsSync(ffprobeExe)) {
       this.logger.warn('video_stitcher_unavailable');
       return createUnavailableStitcher();
