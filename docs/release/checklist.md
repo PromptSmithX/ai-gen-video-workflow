@@ -6,7 +6,57 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
-## Status for 0.2.2 (2026-11-30, internal employee build)
+## Status for 0.2.3 (2026-12-01, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.3.exe`, 359,595,286 bytes (342.9 MB), built to `C:\pod-release-0.2.3\`
+(not `release/` - see the `.asar` gotcha below; and not `D:`, which had 0.6 GB free before `release/` was cleared).
+**SHA-256:** `672A0590F0F7B4CC76FB1BA0779B3AF831070058B48EAF6C4D0E93BA4EBABF3A`
+
+Carries company concept library **v8** and company Master **v5**: the product is a garment rather than a T-shirt
+throughout, the garment-type rule reaches the preset path through the apparel category notes, and the skin sections
+no longer ban the features that make a face look human. This is the first release whose prompt change was proven on
+live generations first - seven jobs on 2026-12-01, the last five on v8.
+
+Verified in `win-unpacked/resources/`:
+
+- concept library `v8`; company Master `version: v5` with **zero** "T-shirt" left in its body;
+  `prompts/categories/apparel.md` carries the garment-type rule; no `prompts/company/concepts/samples/`; no `.env`
+  anywhere in the package.
+- `muse4ai/Muse4AI.exe`, `calendar-compositor/{calendar-compositor,ffmpeg,ffprobe}.exe` and its 7 ffmpeg DLLs.
+- **`ffmpeg.exe` and `ffprobe.exe` were executed from inside the package with PATH stripped to the system
+  directories; both returned 0**, and `calendar-compositor.exe` printed its usage. Note for whoever runs this check
+  next: capture the full output. Piping through `Select-Object -First 1` terminates the pipeline early and reports a
+  bogus exit `-1`, which looks like a failure and is not one. The real failure signature is exit `-1073741515`
+  (`0xC0000135`) **with no output at all**.
+- The shipped prompts were loaded through the app's own `loadConceptLibrary` and `createPromptService` pointed at
+  `win-unpacked/resources/prompts`, and **96 prompts across all 8 modes rendered** with no errors, all quality
+  checks passing, every one carrying the garment-type rule and `held-review` carrying no "t-shirt" at all. Longest
+  31,833 of 32,000: a margin of **167**.
+
+Gates run on the build machine: typecheck green on both projects; `npm run lint` 0 errors (1 pre-existing
+`react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`); `npm test` 52 files / **498 passed**;
+`npm audit --audit-level=high` exit 0 (6 moderate, **0 high or critical**); CycloneDX SBOM at `release/sbom.json`.
+
+**Two deviations, both recorded rather than waved through:**
+
+- **Gitleaks is not installed on this build machine**, so §2 secret scanning was replaced by a targeted scan of the
+  tracked tree for company Master wording - which is the leak that actually happened on 2026-11-29. It found three
+  fragments introduced by this change itself (a renamed guard phrase in the public placeholder library and two
+  verbatim quotes in `docs/prompts/tshirt-concepts.md`); all three were removed before the commit. Install gitleaks
+  before the next release.
+- **The unpacked build was not launched.** The developer session held the single-instance lock on the shared
+  `%APPDATA%\POD Video Studio`. The three warnings that check would look for are covered individually above: the
+  video stitcher and compositor binaries were executed, and the concept library was loaded and rendered through the
+  app's own code. Run it when no other instance is up.
+
+_Superseded - 0.2.2: 359,595,225 bytes,
+SHA-256 `5C3B5FC0A9EC8DCCF3E73C7B524F0FCC530BF9333A9D654847F6C5DD042F9DE5`, company concept library v6. Its garment
+fix was an override sentence that only half worked: scenes with a worn garment came out right, scenes with the
+garment held in the hands still produced a short-sleeve tee._
+
+---
+
+## Status for 0.2.2 (2026-11-30, superseded)
 
 **Artifact:** `POD Video Studio Setup 0.2.2.exe`, 359,595,225 bytes (342.9 MB), built to `C:\pod-release-0.2.2\`
 (not `release/` — see the `.asar` gotcha below; and not `D:` either, which was down to 912 MB free).

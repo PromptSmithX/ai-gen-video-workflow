@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.2.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.3.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,20 +28,22 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.2 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.3 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.2 sửa ba thứ so với các bản trước:
+Bản 0.2.3 sửa hai thứ so với 0.2.2:
 
-- **0.2.0 không ghép được video nhiều cảnh.** Nó thiếu vài file thư viện của công cụ ghép. Nếu bạn còn dòng nào báo
-  *Download failed* trong tab **Queue**, hãy bấm **Retry Download** — app ghép lại từ các clip đã có và
-  **không dùng thêm lượt Muse nào**.
-- **Muse hay từ chối tạo video với sản phẩm có hình in bản quyền.** Prompt giờ nói rõ ngay từ đầu rằng sản phẩm
-  được bán theo giấy phép hợp lệ.
-- **Áo dài tay đôi khi bị tạo thành áo cộc tay.** Prompt giờ bắt bám đúng kiểu áo trong ảnh bạn tải lên.
+- **Áo dài tay bị tạo thành áo cộc tay.** Bản 0.2.2 đã cố sửa nhưng chỉ được một nửa: cảnh có người mặc áo thì
+  đúng, còn cảnh người cầm áo trên tay vẫn ra áo cộc tay. Bản này bắt video bám đúng kiểu áo trong ảnh bạn tải
+  lên ở mọi cảnh — áo dài tay giữ nguyên dài tay, tay áo không bị xắn lên hay cắt ra ngoài khung.
+- **Mặt người trong video trông giả.** Da quá mịn, cân đối hoàn hảo, như ảnh đã qua chỉnh sửa. Bản này tả người
+  bình thường: da có kết cấu, có nốt ruồi hoặc tàn nhang mờ, mặt hơi bất đối xứng, và không dùng hiệu ứng làm đẹp.
+
+Nếu bạn còn dòng nào báo *Download failed* trong tab **Queue** từ các bản cũ, vẫn bấm **Retry Download** được —
+app ghép lại từ các clip đã có và **không dùng thêm lượt Muse nào**.
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.2.exe`.
+1. Mở file `POD Video Studio Setup 0.2.3.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
