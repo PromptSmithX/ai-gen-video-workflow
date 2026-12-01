@@ -238,7 +238,6 @@ describe('JobOrchestrator E2E', () => {
     expect(sent.length).toBeGreaterThan(10000);
     // Must fit in one Muse chat message, or Muse4AI rejects it.
     expect(sent.length).toBeLessThanOrEqual(PROMPT_TEXT_MAX_CHARS);
-    expect(sent).toContain('AUTHENTIC UGC T-SHIRT PRODUCT REVIEW');
     expect(sent).not.toContain('PLACEHOLDER');
     stack.orchestrator.stop();
   });

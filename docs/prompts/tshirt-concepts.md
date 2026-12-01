@@ -162,42 +162,101 @@ photo rather than redrawn or shown as artwork in its own right, that any person 
 the result should be a video rather than a chat reply. The last point is the prompt's own OUTPUT REQUIREMENTS
 instruction moved to the front, where it is not 30,000 characters away from the start.
 
-The split is forced by the budget below: `held-review` is the only preset mode and the Master leaves it 243
+The split is forced by the budget below: `held-review` is the only preset mode and the Master leaves it under 200
 characters, while every composed mode has over 12,000 free. It is also where the problem is — the two montage jobs
 that failed on 2026-11-30 lost their `hanger` and `detail-tour` clips, both composed, while `held-review` went
 through both times. `hanger` has no person in frame at all, so the refusal follows the printed artwork, not the
 presence of a model, and any clip can be hit.
 
-### Garment fidelity: the prompt contradicts the reference image
+### Garment fidelity: the reference image decides the garment
 
-The library is written for a T-shirt, but the same flow is used for sweatshirts, hoodies and long-sleeve shirts,
-because the concept engine only applies to the `t-shirt` category and TS-6 hides the others from a non-admin. So a
-long-sleeve sweatshirt is described to the generator as a "T-shirt" — a word that appears **52 times in the company
-Master and 201 times in the library** — while the reference image shows something else. Muse followed the words and
-returned short sleeves (SKU 232523124, a dark-grey crewneck sweatshirt).
+The library was written for a T-shirt, while the same flow is used for sweatshirts, hoodies and long-sleeve shirts:
+the concept engine only applies to the `t-shirt` category and TS-6 hides the category picker from a non-admin, so
+every apparel SKU is filed as a T-shirt. The word "T-shirt" stood about 50 times in the company Master and about 200
+times in the company library, against one reference image. Muse followed the words and returned short sleeves
+(SKU 232523124, a long-sleeve crewneck sweatshirt).
 
-Nothing in either the Master or the library told it otherwise: "exact garment", "garment type", "same garment",
-"as shown" and "do not change" each appear **zero** times. The Master mentions sleeves 29 times, but only to describe
-how to film them. Every preservation rule in the prompt protects the printed **artwork**, none protects the
-**garment**.
+The first answer (2026-11-30) was an **override**: sentences in the rights blocks saying that where the notes call the
+product a T-shirt, the generator should read whatever the reference image shows. Two sentences against 250 is a weak
+position, and they cost 80 of the 243 characters that were free.
 
-The rights blocks now carry the missing instruction: the short one states that the garment in the reference image
-must be matched including sleeve length, and the detail block adds that where the notes call the product a T-shirt
-that should be read as whatever the reference image shows. Overriding the word this way is cheaper than rewriting the
-Master, and it covers every future product rather than one sweatshirt. It is still only wording against a much larger
-weight of wording, so if garments keep drifting the real fix is to let the user pick the garment type and make the
-library's "T-shirt" a variable.
+**Since 2026-12-01 the contradiction is gone instead of argued with.** The product is a *garment* everywhere: the
+company Master, `core.md`, every live mode block and script, and the option texts in `library.json`. Three things are
+worth knowing before touching this again.
+
+- **The reviewer's own worn shirt was kept apart from the product.** In the Master's two-garment section the
+  reviewer wears a plain tee precisely so it cannot be confused with the product. That is wardrobe direction, not a
+  description of the product, and eleven occurrences in the Master were of that kind, which is why the rename was
+  not a find-and-replace: each occurrence was classified first, and two lines carry one of each on the same line.
+  Round 2 below renamed those eleven as well, for a different reason.
+- **The garment type is now named where the reference image was already authoritative.** The Master's
+  reference-image section lists what to preserve and already covered sleeve length, neckline and fit; it now also
+  names the garment type, and the primary objective names type, sleeve length, neckline and cut. `core.md` carries
+  the same list plus one sentence that the type in the image is final, that a long-sleeve garment stays long-sleeved
+  in every frame, and that sleeves are never shortened, pushed up or cropped out of frame to look shorter.
+  `blocks.rightsDetail` keeps that statement for composed modes, and `blocks.rights` went back to being only the
+  licence statement.
+- **`forbiddenPhrases` are literal strings, so they had to move with the text — additively.** The guard that stops a
+  no-person mode from claiming the reviewer wears the product matched the old wording only; renaming the prompt text
+  without renaming the guard would have left a check that passes because it no longer matches anything. Both
+  spellings are banned now, in the company library and in the tracked placeholder. **Any future rename of library
+  wording must check `composedForbiddenPhrases` and every mode's `forbiddenPhrases` in the same change** — the
+  exhaustive test proves a composed mode does not contain a banned phrase, not that the banned phrase still
+  describes anything.
+
+The rename was free: `T-shirt` and `garment` are both seven characters, and so is `APPAREL` in a heading. Deleting
+the 80-character override sentence from `blocks.rights` paid for the ~60 characters added to the Master.
+
+**The limit is still nearly full.** The longest company prompt is 31,833 of 32,000 characters: a margin of
+**167**, where it was 162 before the rename and 424 before the rights block existed. The long one is `held-review`,
+which is the company Master plus its variation, cast and scene options, plus the category rules the renderer
+substitutes into `core`.
+
+Anything added to the Master, to a cast or scene option, to the apparel category snippet, or to a rights block comes
+out of those 167 characters. The exhaustive test
+`'the company rights block leaves headroom under the 32,000 character limit'` fails below a margin of 150 and prints
+the real number, so this is caught at `npm test` rather than at generation time.
+
+### What the first live test proved (SKU 4134414, 2026-12-01)
+
+A montage of `held-review` + `flat-lay` + `lifestyle` over a long-sleeve sweatshirt split cleanly: the two composed
+clips rendered the long sleeves correctly, the `held-review` clip rendered a short-sleeve tee. Reading the prompt
+that was actually sent explains it. The concrete sentence — the garment type in the reference image is *final*, a
+long-sleeve garment stays long-sleeved, sleeves are never shortened, pushed up or cropped — appeared only twice in
+the three clips: in the two composed ones, through `core.md` and `blocks.rightsDetail`. The preset clip had only the
+shorter, more abstract wording that fitted in the Master, and the eleven remaining "T-shirt" tokens (the shirt the
+reviewer *wears*) were all in that same clip.
+
+Two lessons, both acted on the same day:
+
+- **A concrete, testable sentence beats an abstract one.** Listing the attributes to reproduce - type, sleeve
+  length, neckline, cut - was not enough on its own. Naming the failure mode was: "never shortened, pushed up or
+  cropped out of frame to look shorter", which is in `prompts/categories/apparel.md` and can be read there.
+- **The preset path needs its own delivery vehicle, because `rightsDetail` and `core.md` never reach it.** That
+  vehicle is `prompts/categories/apparel.md`: the renderer appends the category snippet to every apparel prompt,
+  including the preset one (`renderer.ts:145-147`, since the Master has no `{{category_rules}}` slot), and those
+  ~290 characters are *already* inside the budget. Replacing its content costs nothing, where adding a new block
+  costs everything. Its fabric-drape text was already duplicated by the Master's fabric-physics section and
+  `core.md`, so the garment-type sentence took its place.
+
+The reviewer's own worn shirt was renamed away from the word at the same time, which removed the last "T-shirt"
+tokens from the prompt and paid 37 characters back into the budget. One short line in the Master's held-product
+section carries the rule a third time.
+
+### Realism: the avoid-list was banning real skin
+
+The same test produced a face with the retouched "AI influencer" look. Both the Master and `core.md` already had a
+section on natural skin, but its Avoid list banned artificial freckles, random dark spots, excessive moles, unusual
+pigmentation and exaggerated pores - that is, every feature that makes skin look human. The list was written against
+speckled generation artefacts and ended up reading as "flawless". Those five entries are gone; what stayed bans the
+artefacts themselves (speckled patterns, digital noise, artificial sharpening, plastic or waxy skin). In their place
+the sections now say positively that an ordinary person has visible pores, a few small moles or faint freckles, a
+light under-eye shadow, fine expression lines and mild facial asymmetry, and that the capture must not apply
+portrait-mode blur, a beauty filter or skin smoothing. In the Master this was done by replacing lines rather than
+adding them, so it cost nothing.
 
 Note that `product_name` cannot help here: the concept prompts contain no placeholders at all (the Master has zero
 `{{ }}` and `core.md` has exactly one, `{{category_rules}}`), so what the user types in that field never reaches a
-T-shirt prompt.
-
-**The limit is nearly full.** With the block in place the longest company prompt is 31,757 of 32,000 characters: a
-margin of **243**. The long one is `held-review`, which is the company Master plus its variation, cast and scene
-options, plus the category rules the renderer substitutes into `core`. Before the rights block the margin was 424,
-so the Master alone already sat close to the ceiling.
-
-Anything added to the Master, to a cast or scene option, to the apparel category snippet, or to the rights block
-itself comes out of those 243 characters. The exhaustive test
-`'the company rights block leaves headroom under the 32,000 character limit'` fails below a margin of 150 and prints
-the real number, so this is caught at `npm test` rather than at generation time.
+concept prompt. The stronger fix, if garments still drift, is to make the garment type a real variable the employee
+picks: a `products` migration, a new entry in `PROMPT_VARIABLES`, a relaxation of the placeholder validation in
+`library.ts` and `renderer.ts`, and a field in the Create form (which simple mode does not currently have).
