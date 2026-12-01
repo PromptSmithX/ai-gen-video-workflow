@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.3.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.4.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,22 +28,25 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.3 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.4 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.3 sửa hai thứ so với 0.2.2:
+Bản 0.2.4 sửa hai thứ so với 0.2.3:
 
-- **Áo dài tay bị tạo thành áo cộc tay.** Bản 0.2.2 đã cố sửa nhưng chỉ được một nửa: cảnh có người mặc áo thì
-  đúng, còn cảnh người cầm áo trên tay vẫn ra áo cộc tay. Bản này bắt video bám đúng kiểu áo trong ảnh bạn tải
-  lên ở mọi cảnh — áo dài tay giữ nguyên dài tay, tay áo không bị xắn lên hay cắt ra ngoài khung.
-- **Mặt người trong video trông giả.** Da quá mịn, cân đối hoàn hảo, như ảnh đã qua chỉnh sửa. Bản này tả người
-  bình thường: da có kết cấu, có nốt ruồi hoặc tàn nhang mờ, mặt hơi bất đối xứng, và không dùng hiệu ứng làm đẹp.
+- **Mỗi người phải dùng tài khoản muse.ai của riêng mình.** Dùng chung một tài khoản cho nhiều máy đã làm
+  muse.ai tạm khoá tài khoản đó. Bản này thêm nút **Switch Muse account** ở góc trên bên phải để bạn tự
+  chuyển sang tài khoản của mình — xem mục 6. **Nếu máy bạn đang đăng nhập tài khoản dùng chung, hãy đổi
+  ngay sau khi cài.**
+- **Lỗi app không mở được.** Một số máy hiện bảng *"Muse4AI could not start — Error while decrypting the
+  ciphertext provided to safeStorage.decryptString"* rồi tắt luôn, không vào được nữa. Lỗi này xảy ra khi
+  dữ liệu Muse4AI được chép từ máy khác sang. Bản này mở được bình thường; app chỉ hỏi bạn đăng nhập Muse
+  lại một lần.
 
 Nếu bạn còn dòng nào báo *Download failed* trong tab **Queue** từ các bản cũ, vẫn bấm **Retry Download** được —
 app ghép lại từ các clip đã có và **không dùng thêm lượt Muse nào**.
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.3.exe`.
+1. Mở file `POD Video Studio Setup 0.2.4.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
