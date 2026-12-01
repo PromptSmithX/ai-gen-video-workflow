@@ -49,10 +49,14 @@ Muse4AI build ran the upstream suite with all four patches applied — **69 file
   lint and the full suite re-run green afterwards. The next build picks it up.
 - **Gitleaks is still not installed on this build machine.** This change touches no prompt text, so the targeted
   company-wording scan that replaced it last time was not repeated. Install gitleaks before the next release.
-- **The unpacked build was not launched, and the two fixes are not yet proven on a live machine.** What still needs
-  a person: corrupt a `dpapi:` value in `%APPDATA%\MuseStudioault.json` and confirm 0.2.4 starts where 0.2.3
-  shows the dialog; press Switch Muse account and confirm the Setup screen appears at once; sign in with a second
-  muse.ai account and generate one video on it; confirm POD's API key survives, so Setup only lights step 3.
+- **The vault fix is proven on this machine; the sign-out flow is not yet.** `api:signing` in
+  `%APPDATA%\MuseStudio\vault.json` was replaced with ciphertext no DPAPI key here can read — the exact condition
+  that killed the employee's machine — and the patched Muse4AI booted all the way: 9 processes alive and
+  `GET /v1/health` returning `200 {"ok":true,...,"pod":true}`, where the old build showed the dialog and exited.
+  The vault was restored from backup afterwards and matches byte for byte.
+  What still needs a person, because it needs a second muse.ai account: press **Switch Muse account**, confirm the
+  Setup screen appears at once rather than after a poll, sign in with another account, generate one video on it, and
+  confirm POD's API key survives so Setup only lights step 3.
 - **§5 isolated-PC pilot and §4 Authenticode signing remain open**, as in 0.2.3.
 
 ---
