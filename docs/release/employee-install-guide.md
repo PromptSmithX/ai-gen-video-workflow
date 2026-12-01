@@ -101,6 +101,9 @@ Dữ liệu app (cơ sở dữ liệu, log) ở `%APPDATA%\POD Video Studio\`, c
 - **Không xem được nội dung prompt.** App tự dựng prompt và gửi đi; phần đó là tài sản của công ty.
 - Nếu nút **Generate video** bị mờ, nhìn dòng chữ ngay trên nút: app đang báo lý do, thường là chưa upload ảnh
   hoặc chưa đăng nhập Muse.
+- **Có thể xếp hàng video mới ngay khi đang tạo video.** Trong lúc một video đang chạy, bạn vẫn có thể upload
+  ảnh tiếp theo và bấm **Generate video** — video mới sẽ tự vào hàng đợi ở tab **Queue** và chạy sau khi
+  video trước xong.
 - Nếu hiện *"This video cannot be generated with the current settings. Please contact an administrator."* thì không
   phải lỗi của bạn — báo lại người gửi.
 - **Đổi tài khoản muse.ai:** nút **Switch Muse account** ở góc trên bên phải dùng để chuyển sang tài khoản
