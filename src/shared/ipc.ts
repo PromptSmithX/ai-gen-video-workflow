@@ -195,8 +195,8 @@ export const UpdateSettingsInput = z
   })
   .partial();
 export const SetApiKeyInput = z.object({ apiKey: z.string().min(1).max(1024) });
-/** login = open Muse4AI's Muse sign-in window; useBundled = close another Muse4AI and start the bundled one; retry = run setup again. */
-export const SetupActionInput = z.object({ action: z.enum(['login', 'useBundled', 'retry']) });
+/** login = open Muse4AI's Muse sign-in window; useBundled = close another Muse4AI and start the bundled one; signOut = remove the signed-in Muse account and reopen the sign-in window; retry = run setup again. */
+export const SetupActionInput = z.object({ action: z.enum(['login', 'useBundled', 'signOut', 'retry']) });
 
 // ------------------------------------------------- window.api -------------------------------------------------
 

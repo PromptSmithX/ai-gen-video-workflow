@@ -77,6 +77,7 @@ export function registerAllIpcHandlers(container: AppContainer): void {
       if (!sup) throw new PodError('INVALID_STATE', 'Muse4AI is not bundled with this installation');
       if (input.action === 'login') sup.login();
       else if (input.action === 'useBundled') await sup.useBundled();
+      else if (input.action === 'signOut') await sup.signOut();
       else await sup.ensure();
       return container.getProviderStatus();
     },

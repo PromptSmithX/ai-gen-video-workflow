@@ -205,6 +205,7 @@ export class AppContainer {
               fetch(url, { headers: init?.headers, redirect: 'manual', signal: AbortSignal.timeout(5000) }),
             sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
             now: () => Date.now(),
+            getConnectionState: () => this.provider.getConnectionState(),
           })
         : null;
 

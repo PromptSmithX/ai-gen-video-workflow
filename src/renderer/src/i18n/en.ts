@@ -55,6 +55,16 @@ export const en = {
     outdatedButton: 'Use the bundled version',
     retryButton: 'Try again',
   },
+  museAccount: {
+    switchButton: 'Switch Muse account',
+    switchTitle: 'Sign out and switch to your own Muse account',
+    confirmTitle: 'Switch Muse account',
+    confirmBody:
+      'Any video still being made will be stopped, and you must sign in again before you can make another video.',
+    confirmAction: 'Switch account',
+    cancelAction: 'Cancel',
+    signOutFailed: 'Could not switch Muse account. Try again or check Muse4AI.',
+  },
   create: {
     title: 'Create Video',
     subtitle: 'Upload a product mockup and generate a realistic review video',

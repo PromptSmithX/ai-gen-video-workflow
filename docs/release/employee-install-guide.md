@@ -100,6 +100,13 @@ Dữ liệu app (cơ sở dữ liệu, log) ở `%APPDATA%\POD Video Studio\`, c
   hoặc chưa đăng nhập Muse.
 - Nếu hiện *"This video cannot be generated with the current settings. Please contact an administrator."* thì không
   phải lỗi của bạn — báo lại người gửi.
+- **Đổi tài khoản muse.ai:** nút **Switch Muse account** ở góc trên bên phải dùng để chuyển sang tài khoản
+  muse.ai khác. Khi bấm xác nhận, app sẽ đăng xuất tài khoản hiện tại và mở lại màn hình **Set up Muse** để
+  bạn đăng nhập bằng tài khoản của mình. **Mọi video đang tạo dở vào lúc đó sẽ bị dừng**, nên hãy đợi
+  video xong rồi hãy đổi tài khoản.
+
+Nếu trước đây máy bạn từng hiện lỗi *"Muse4AI could not start / safeStorage.decryptString"*, bản cài mới đã
+sửa lỗi đó — bạn chỉ cần cài đè lên, app sẽ tự mở lại bước đăng nhập để bạn đăng nhập Muse một lần nữa.
 
 ## 7. Khi có lỗi
 
