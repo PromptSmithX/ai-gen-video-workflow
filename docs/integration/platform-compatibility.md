@@ -23,8 +23,11 @@ _Last updated: 2026-11-24 — origin confirmed by the product owner, bridge cont
   loopback-only forward proxy inside Muse4AI (`127.0.0.1:8080`, `MUSE4AI_PROXY_PORT`), so traffic leaves through the
   employee's own network exactly as a browser would. (`npm run local-proxy` remains for a hand-run Muse4AI.)
 - **Local patches:** `0001` treats Muse's `vm_state: "UNKNOWN"` as usable (upstream paused accounts after three
-  20-second wake retries); `0002` adds `--pod-bootstrap` / `--pod-login`, `pod: true` in `/v1/health`, auto-update off.
-  Neither changes how Muse4AI talks to muse.ai beyond that state check.
+  20-second wake retries); `0002` adds `--pod-bootstrap` / `--pod-login`, `pod: true` in `/v1/health`, auto-update off;
+  `0003` makes `Vault.get()` return `null` when a vault secret cannot be decrypted by this machine's DPAPI key so
+  Muse4AI still starts (the account simply needs a fresh sign-in); `0004` adds `--pod-signout` to remove the
+  signed-in account and re-provision an empty one so an employee can switch muse.ai accounts from POD.
+  None of these change how Muse4AI talks to muse.ai beyond that state check.
 - POD Video Studio itself still opens no listener, does no browser automation and talks only to the loopback bridge.
 
 ### Submit mode (`MUSE_SUBMIT_MODE`, default `chat`)

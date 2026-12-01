@@ -1,0 +1,136 @@
+diff --git a/desktop/src/main/vault.ts b/desktop/src/main/vault.ts
+index 724292f..36b539d 100644
+--- a/desktop/src/main/vault.ts
++++ b/desktop/src/main/vault.ts
+@@ -32,7 +32,14 @@ export class Vault {
+   get(ref: string): string | null {
+     const v = this.data[ref];
+     if (!v) return null;
+-    if (v.startsWith("dpapi:")) return this.cipher.decrypt(Buffer.from(v.slice(6), "base64"));
++    if (v.startsWith("dpapi:")) {
++      // A secret encrypted by another DPAPI key must not stop the app from starting.
++      try {
++        return this.cipher.decrypt(Buffer.from(v.slice(6), "base64"));
++      } catch {
++        return null;
++      }
++    }
+     if (v.startsWith("plain:")) return Buffer.from(v.slice(6), "base64").toString("utf8");
+     return null;
+   }
+diff --git a/desktop/test/vault.test.ts b/desktop/test/vault.test.ts
+new file mode 100644
+index 0000000..83e2950
+--- /dev/null
++++ b/desktop/test/vault.test.ts
+@@ -0,0 +1,110 @@
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { afterEach, describe, expect, it } from "vitest";
++import { Vault, type Cipher } from "../src/main/vault";
++
++const dirs: string[] = [];
++
++function tmpVaultFile(initial?: Record<string, string>): string {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vault-test-"));
++  dirs.push(dir);
++  const file = path.join(dir, "vault.json");
++  if (initial) fs.writeFileSync(file, JSON.stringify(initial), "utf8");
++  return file;
++}
++
++function makeCipher(opts: { available?: boolean; prefix?: string } = {}): Cipher {
++  const available = opts.available ?? true;
++  const prefix = opts.prefix ?? "ok:";
++  return {
++    available: () => available,
++    encrypt: (s: string) => {
++      if (!available) throw new Error("cipher unavailable");
++      return Buffer.from(prefix + s, "utf8");
++    },
++    decrypt: (b: Buffer) => {
++      if (!available) throw new Error("cipher unavailable");
++      const raw = b.toString("utf8");
++      if (!raw.startsWith(prefix)) {
++        throw new Error("Error while decrypting the ciphertext provided to safeStorage.decryptString.");
++      }
++      return raw.slice(prefix.length);
++    },
++  };
++}
++
++afterEach(() => {
++  while (dirs.length > 0) {
++    fs.rmSync(dirs.pop()!, { recursive: true, force: true });
++  }
++});
++
++describe("Vault", () => {
++  it("get returns null instead of throwing when the stored secret cannot be decrypted", () => {
++    const foreign = "dpapi:" + Buffer.from("foreign-ciphertext", "utf8").toString("base64");
++    const file = tmpVaultFile({ account1: foreign });
++    const throwingCipher: Cipher = {
++      available: () => true,
++      encrypt: () => {
++        throw new Error("unused");
++      },
++      decrypt: () => {
++        throw new Error("Error while decrypting the ciphertext provided to safeStorage.decryptString.");
++      },
++    };
++
++    const vault = new Vault(file, throwingCipher);
++    expect(vault.get("account1")).toBeNull();
++    // Non-destructive: unreadable entry remains on disk.
++    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ account1: foreign });
++  });
++
++  it("values skips an unreadable entry and still returns the readable ones", () => {
++    const file = tmpVaultFile({
++      unreadable: "dpapi:" + Buffer.from("other-machine-ciphertext", "utf8").toString("base64"),
++      readableDpapi: "dpapi:" + Buffer.from("ok:dpapi-secret", "utf8").toString("base64"),
++      readablePlain: "plain:" + Buffer.from("plain-secret", "utf8").toString("base64"),
++    });
++
++    const vault = new Vault(file, makeCipher());
++    expect(vault.values()).toEqual(["dpapi-secret", "plain-secret"]);
++  });
++
++  it("a later set overwrites the unreadable entry and reads back", () => {
++    const file = tmpVaultFile({
++      account1: "dpapi:" + Buffer.from("foreign-ciphertext", "utf8").toString("base64"),
++    });
++    const cipher = makeCipher();
++
++    const vault = new Vault(file, cipher);
++    expect(vault.get("account1")).toBeNull();
++
++    vault.set("account1", "fresh-secret");
++    expect(vault.get("account1")).toBe("fresh-secret");
++
++    const reloaded = new Vault(file, cipher);
++    expect(reloaded.get("account1")).toBe("fresh-secret");
++  });
++
++  it("a plain: entry is still read when the cipher is unavailable", () => {
++    const file = tmpVaultFile({
++      token: "plain:" + Buffer.from("plaintext-token", "utf8").toString("base64"),
++    });
++
++    const vault = new Vault(file, makeCipher({ available: false }));
++    expect(vault.secure).toBe(false);
++    expect(vault.get("token")).toBe("plaintext-token");
++    expect(vault.values()).toEqual(["plaintext-token"]);
++  });
++
++  it("an entry with an unknown prefix still returns null", () => {
++    const file = tmpVaultFile({
++      legacy: "xor:" + Buffer.from("mystery", "utf8").toString("base64"),
++    });
++
++    const vault = new Vault(file, makeCipher());
++    expect(vault.get("legacy")).toBeNull();
++    expect(vault.values()).toEqual([]);
++  });
++});
