@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.4.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.5.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,10 +28,14 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.4 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.5 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.4 sửa hai thứ so với 0.2.3:
+Bản 0.2.5 sửa ba thứ so với 0.2.3:
 
+- **Không xếp hàng được video thứ hai.** Trong lúc một video đang chạy, nút **Generate video** bị mờ và màn
+  hình báo *"Provider is not ready"*, nên mỗi lần chỉ làm được một video. App không hỏng: hàng đợi vẫn chạy
+  đúng, chỉ là màn hình không cho bạn đặt thêm. Bản này cho upload ảnh tiếp theo và bấm **Generate video**
+  ngay khi đang có video chạy — video mới vào tab **Queue** và tự chạy sau.
 - **Mỗi người phải dùng tài khoản muse.ai của riêng mình.** Dùng chung một tài khoản cho nhiều máy đã làm
   muse.ai tạm khoá tài khoản đó. Bản này thêm nút **Switch Muse account** ở góc trên bên phải để bạn tự
   chuyển sang tài khoản của mình — xem mục 6. **Nếu máy bạn đang đăng nhập tài khoản dùng chung, hãy đổi
@@ -46,7 +50,7 @@ app ghép lại từ các clip đã có và **không dùng thêm lượt Muse n�
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.4.exe`.
+1. Mở file `POD Video Studio Setup 0.2.5.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 

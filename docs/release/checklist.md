@@ -6,6 +6,49 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
+## Status for 0.2.5 (2026-12-01, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.5.exe`, 359,596,465 bytes (342.9 MB), built to `D:\pod-release-0.2.5\`
+(outside the repo — see the `.asar` gotcha below).
+**SHA-256:** `50245FA30D1D41B88032349B796A189DA6B19A27963C8FE9DFD422F1333F0D08`
+
+Adds the queue fix on top of everything in 0.2.4, which was never distributed. An employee coming from 0.2.3
+gets all three fixes at once, and the install guide's upgrade notes list all three.
+
+**The queue was never broken.** `JobOrchestrator.create()` does not look at provider state, a new job goes
+straight to `QUEUED`, and the single-flight loop (`maxConcurrent = 1`) picks up the oldest queued job when it
+is free. The Create screen was refusing to place the order: it required `state === 'ready'`, while one
+employee account reports `busy` for the whole 5-7 minutes a multi-scene video takes, so Generate stayed dead
+and a yellow *"Provider is not ready"* card sat on the page — reading like a fault while the app was working.
+
+`isProviderAcceptingJobs()` (`src/renderer/src/screens/create-video-logic.ts`) now treats `busy` as usable and
+the screen shows a neutral queue notice instead. `quota_limited` deliberately keeps blocking: queuing after
+the weekly quota is gone would only pile up `FAILED_QUOTA` jobs.
+
+Verified in the package: all four Muse4AI patches recorded in `muse4ai/POD-BUILD.txt` at pinned commit
+`c661f83`; the queue notice string found inside `resources/app.asar`, so the fix is in the artifact and not
+only in the source; no `.env` and no `samples/` anywhere.
+
+Gates run on the build machine: typecheck green on both projects; `npm run lint` 0 errors (1 pre-existing
+`react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`); `npm test` 53 files / **513 passed**, up from 507
+on 0.2.4 — four unit tests for the new helper and two screen tests, the second of which clicks Generate while
+busy and asserts the job is actually created. `npm audit --audit-level=high` exit 0 (6 moderate, 0 high or
+critical). The bundled Muse4AI was not rebuilt: no patch changed, and `vendor/muse4ai/dist` still carries the
+build whose upstream suite passed 69 files / 860 tests for 0.2.4.
+
+**Deviations, recorded rather than waved through:**
+
+- **The queue fix is not yet proven on a live machine.** What needs a person: start a video, go back to
+  Create video while it runs, stage another image, confirm Generate is clickable, and confirm the second job
+  waits in Queue and then starts by itself when the first finishes. Also confirm Generate is still refused
+  when Muse is signed out.
+- **The sign-out flow from 0.2.4 is still unproven**, for the same reason as before: it needs a second
+  muse.ai account. The vault fix was proven live on this machine during 0.2.4 and is unchanged here.
+- **Gitleaks is still not installed on this build machine.** This change touches no prompt text.
+- **§5 isolated-PC pilot and §4 Authenticode signing remain open**, as in 0.2.3.
+
+---
+
 ## Status for 0.2.4 (2026-12-01, internal employee build)
 
 **Artifact:** `POD Video Studio Setup 0.2.4.exe`, 359,596,319 bytes (342.9 MB), built to `D:\pod-release-0.2.4\`

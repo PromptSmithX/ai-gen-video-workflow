@@ -1,7 +1,7 @@
 {
   "name": "pod-video-studio",
   "productName": "POD Video Studio",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "POD Video Studio - generate product review videos from mockups via the approved Muse bridge",
   "main": "out/main/index.js",
