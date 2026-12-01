@@ -15,6 +15,7 @@ import {
   pickTemplateForCategory,
   aspectWarning,
   isGenerateEnabled,
+  isProviderAcceptingJobs,
   buildCreateJobPayload,
 } from './create-video-logic';
 import { isConceptCategory, isConceptTemplateId, type CreativePlan, type ConceptView } from '@shared/concepts';
@@ -417,7 +418,7 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
   };
 
   // Provider readiness
-  const isProviderReady = providerStatus?.mode === 'mock' || providerStatus?.state === 'ready';
+  const isProviderReady = isProviderAcceptingJobs(providerStatus);
 
   // Quality validation check
   const isQualityPassed = renderedPrompt?.quality?.passed === true;
@@ -543,11 +544,15 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
         <p className="info-text">{en.create.subtitle}</p>
       </div>
 
-      {!isProviderReady && (
+      {!isProviderReady ? (
         <div className="card" style={{ backgroundColor: 'var(--warning-bg)', borderColor: 'var(--warning)' }}>
           <p style={{ color: '#92400e', fontWeight: 600, fontSize: '0.875rem' }}>{en.create.notReadyNotice}</p>
         </div>
-      )}
+      ) : providerStatus?.state === 'busy' ? (
+        <div className="card">
+          <p className="info-text">{en.create.busyQueueNotice}</p>
+        </div>
+      ) : null}
 
       {/* Calendar template missing notification */}
       {isCalendarTemplateMissing && (

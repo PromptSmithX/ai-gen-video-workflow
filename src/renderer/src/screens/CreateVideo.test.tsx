@@ -1254,4 +1254,39 @@ describe('CreateVideo Screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Edit prompt/i }));
     expect(screen.getByLabelText(/Editable prompt text/i)).toBeDefined();
   });
+
+  it('with a video already being made, Generate stays enabled so the next one can be queued', async () => {
+    const busyStatus: ProviderStatus = {
+      ...mockProviderStatus,
+      mode: 'bridge',
+      state: 'busy',
+    };
+    render(<CreateVideo providerStatus={busyStatus} onJobCreated={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Browse…/i }));
+    await waitFor(() => expect(screen.getByText(/mock\.png/i)).toBeDefined());
+    fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'TS-BUSY-2' } });
+
+    const generateBtn = screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement;
+    await waitFor(() => expect(generateBtn.disabled).toBe(false));
+
+    fireEvent.click(generateBtn);
+    await waitFor(() => expect(mockJobCreate).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows a queue notice rather than the not-ready warning while busy', async () => {
+    const busyStatus: ProviderStatus = {
+      ...mockProviderStatus,
+      mode: 'bridge',
+      state: 'busy',
+    };
+    render(<CreateVideo providerStatus={busyStatus} onJobCreated={vi.fn()} />);
+    await screen.findByLabelText(/SKU/i);
+
+    expect(screen.queryByText(/Provider is not ready/i)).toBeNull();
+    const notice = screen.getByText(/A video is currently being made/i);
+    expect(notice.textContent).toMatch(/Queue/i);
+    expect(notice.className).toContain('info-text');
+    expect(notice.closest('.card')?.getAttribute('style') ?? '').not.toContain('warning');
+  });
 });

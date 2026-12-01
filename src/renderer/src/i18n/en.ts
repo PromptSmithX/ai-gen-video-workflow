@@ -136,6 +136,8 @@ export const en = {
     generateButton: 'Generate video',
     generatingButton: 'Submitting job…',
     notReadyNotice: 'Provider is not ready. Generation requires provider state to be ready or in mock mode.',
+    busyQueueNotice:
+      'A video is currently being made. You can still generate another — it will wait in the Queue until this one finishes.',
     concept: {
       title: 'Concept',
       newConcept: 'New concept',
