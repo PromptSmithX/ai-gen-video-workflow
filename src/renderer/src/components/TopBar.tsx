@@ -90,6 +90,8 @@ export function TopBar({
           className="provider-pill"
           disabled={!canSwitchAccount || switching}
           onClick={() => setSwitchOpen(true)}
+          title={en.museAccount.switchTitle}
+          aria-label={en.museAccount.switchButton}
         >
           {en.museAccount.switchButton}
         </button>

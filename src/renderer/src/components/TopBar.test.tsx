@@ -107,7 +107,13 @@ describe('TopBar Muse account switch', () => {
 
   it('confirming calls setupAction with signOut and pushes the new status up', async () => {
     const nextStatus = makeStatus({ managed: true, muse4ai: 'running', message: null }, { state: 'needs_login' });
-    setupAction.mockResolvedValue({ ok: true, data: nextStatus });
+    let resolveSignOut!: (value: { ok: true; data: ProviderStatus }) => void;
+    setupAction.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSignOut = resolve;
+        })
+    );
     const onChange = vi.fn();
 
     render(
@@ -121,10 +127,18 @@ describe('TopBar Muse account switch', () => {
       </ToastProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Switch Muse account' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Switch account' }));
+    const switchBtn = screen.getByRole('button', { name: 'Switch Muse account' }) as HTMLButtonElement;
+    fireEvent.click(switchBtn);
+    const confirmBtn = screen.getByRole('button', { name: 'Switch account' }) as HTMLButtonElement;
+    fireEvent.click(confirmBtn);
 
     await waitFor(() => expect(setupAction).toHaveBeenCalledWith({ action: 'signOut' }));
+    // Both the top-bar button and modal confirm button stay disabled for the whole round trip.
+    expect(switchBtn.disabled).toBe(true);
+    expect(confirmBtn.disabled).toBe(true);
+
+    resolveSignOut({ ok: true, data: nextStatus });
+
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(nextStatus));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });

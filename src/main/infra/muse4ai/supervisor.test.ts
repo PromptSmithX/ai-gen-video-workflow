@@ -24,13 +24,33 @@ function memSecrets(): SecretStore & { data: Map<string, string> } {
 }
 
 /** Fake Muse4AI: `up`/`pod` control /v1/health; a spawn with --pod-bootstrap writes `issueKey` to keyOut. */
-function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issueKey?: string | null; startsOnSpawn?: boolean; signOutUpAfterMs?: number | null }) {
+function rig(opts: {
+  up?: boolean;
+  pod?: boolean;
+  validKey?: string | null;
+  issueKey?: string | null;
+  startsOnSpawn?: boolean;
+  connectionState?: string;
+  signOutDelayMs?: number | null;
+  omitConnectionState?: boolean;
+}) {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pod-m4a-'));
   const secrets = memSecrets();
   const spawns: string[][] = [];
-  const world = { up: opts.up ?? false, pod: opts.pod ?? true, validKey: opts.validKey ?? null };
+  const world = {
+    up: opts.up ?? false,
+    pod: opts.pod ?? true,
+    validKey: opts.validKey ?? null,
+    connectionState: opts.connectionState ?? 'ready',
+  };
   let clock = 0;
-  let signOutAt: number | null = null;
+  let signOutDoneAt: number | null = null;
+  const syncSignOut = () => {
+    if (signOutDoneAt !== null && clock >= signOutDoneAt) {
+      world.connectionState = 'needs_login';
+      signOutDoneAt = null;
+    }
+  };
   const deps: Muse4aiSupervisorDeps = {
     exePath: 'C:/fake/Muse4AI.exe',
     bridgeBaseUrl: BASE,
@@ -39,13 +59,21 @@ function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issu
     secrets,
     getApiKey: () => secrets.get('bridge_api_key'),
     logger: logger(),
+    ...(opts.omitConnectionState
+      ? {}
+      : {
+          getConnectionState: async () => {
+            syncSignOut();
+            return world.up ? world.connectionState : 'not_installed';
+          },
+        }),
     spawn: (_exe, args) => {
       spawns.push(args);
       if (args[0] === '--quit') world.up = false;
       if (args.includes('--pod-signout')) {
-        if (opts.signOutUpAfterMs !== undefined) {
-          world.up = false;
-          signOutAt = opts.signOutUpAfterMs === null ? null : clock + opts.signOutUpAfterMs;
+        // Real Muse4AI stays up on --pod-signout (handled via second-instance); only the account flips after a delay.
+        if (opts.signOutDelayMs !== undefined) {
+          signOutDoneAt = opts.signOutDelayMs === null ? null : clock + opts.signOutDelayMs;
         }
       }
       if (args.includes('--pod-bootstrap')) {
@@ -58,10 +86,7 @@ function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issu
       }
     },
     fetch: async (url, init) => {
-      if (signOutAt !== null && clock >= signOutAt) {
-        world.up = true;
-        signOutAt = null;
-      }
+      syncSignOut();
       if (!world.up) throw new Error('ECONNREFUSED');
       if (url.endsWith('/v1/health')) return { status: 200, json: async () => ({ ok: true, pod: world.pod }) };
       const auth = init?.headers?.Authorization;
@@ -147,17 +172,36 @@ describe('Muse4aiSupervisor', () => {
     expect(r.spawns.filter((a) => a.includes('--pod-bootstrap'))).toHaveLength(1);
   });
 
-  it('signOut spawns --pod-signout and waits for the copy to answer again', async () => {
-    const r = rig({ up: true, validKey: 'msk_ok', signOutUpAfterMs: 2_000 });
+  it('signOut waits until the account is gone before it reports back', async () => {
+    const r = rig({ up: true, validKey: 'msk_ok', connectionState: 'ready', signOutDelayMs: 3_000 });
     r.secrets.set('bridge_api_key', 'msk_ok');
     await r.sup.signOut();
     expect(r.spawns).toEqual([['--pod-signout']]);
-    expect(r.clock()).toBeGreaterThanOrEqual(2_000);
+    expect(r.clock()).toBeGreaterThanOrEqual(3_000);
+    expect(r.world.connectionState).toBe('needs_login');
+    expect(r.sup.status().muse4ai).toBe('running');
+  });
+
+  it('signOut gives up after the timeout and still reports a usable state', async () => {
+    const r = rig({ up: true, validKey: 'msk_ok', connectionState: 'ready', signOutDelayMs: null });
+    r.secrets.set('bridge_api_key', 'msk_ok');
+    await r.sup.signOut();
+    expect(r.spawns).toEqual([['--pod-signout']]);
+    expect(r.clock()).toBe(10_000);
+    expect(r.world.connectionState).toBe('ready');
+    expect(r.sup.status().muse4ai).toBe('running');
+  });
+
+  it('signOut falls back to health wait when getConnectionState is absent', async () => {
+    const r = rig({ up: true, validKey: 'msk_ok', omitConnectionState: true });
+    r.secrets.set('bridge_api_key', 'msk_ok');
+    await r.sup.signOut();
+    expect(r.spawns).toEqual([['--pod-signout']]);
     expect(r.sup.status().muse4ai).toBe('running');
   });
 
   it('signOut reports failed when the copy never comes back', async () => {
-    const r = rig({ up: true, validKey: 'msk_ok', startsOnSpawn: false, signOutUpAfterMs: null });
+    const r = rig({ up: false, validKey: 'msk_ok', startsOnSpawn: false });
     r.secrets.set('bridge_api_key', 'msk_ok');
     await r.sup.signOut();
     expect(r.spawns[0]).toEqual(['--pod-signout']);

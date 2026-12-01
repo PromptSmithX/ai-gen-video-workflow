@@ -25,6 +25,8 @@ export interface Muse4aiSupervisorDeps {
   now(): number;
   /** How long to wait for Muse4AI to answer / to hand over a key. */
   startTimeoutMs?: number;
+  /** Reads the provider's live connection state, so signOut can wait for the account to be gone. */
+  getConnectionState?(): Promise<string>;
 }
 
 type Health = { up: false } | { up: true; pod: boolean };
@@ -57,11 +59,19 @@ export class Muse4aiSupervisor {
   async signOut(): Promise<void> {
     this.d.spawn(this.d.exePath, ['--pod-signout']);
     this.d.logger.info('muse4ai.signout_requested');
-    // wait for the copy to answer again, then let ensure() settle the state
+    // Muse4AI stays running during --pod-signout; wait for the account to be gone (or health if no state reader is wired).
     const until = this.d.now() + (this.d.startTimeoutMs ?? 30_000);
     while (this.d.now() < until) {
       await this.d.sleep(1000);
-      if ((await this.health()).up) break;
+      if (this.d.getConnectionState) {
+        try {
+          if ((await this.d.getConnectionState()) === 'needs_login') break;
+        } catch {
+          // ignore transient check error while Muse4AI signs out
+        }
+      } else if ((await this.health()).up) {
+        break;
+      }
     }
     await this.ensure();
   }

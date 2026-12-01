@@ -57,6 +57,7 @@ export const en = {
   },
   museAccount: {
     switchButton: 'Switch Muse account',
+    switchTitle: 'Sign out and switch to your own Muse account',
     confirmTitle: 'Switch Muse account',
     confirmBody:
       'Any video still being made will be stopped, and you must sign in again before you can make another video.',
