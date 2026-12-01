@@ -6,6 +6,7 @@ import {
   findDefaultNonCalendarTemplate,
   generateConceptSeed,
   isGenerateEnabled,
+  isProviderAcceptingJobs,
   makeTemplateKey,
   pickTemplateForCategory,
   type BuildPayloadParams,
@@ -13,7 +14,8 @@ import {
 } from './create-video-logic';
 import type { Category } from '@shared/domain';
 import type { PromptTemplateSummary } from '@shared/prompt';
-import type { StagedImage } from '@shared/ipc';
+import type { ProviderStatus, StagedImage } from '@shared/ipc';
+import type { ProviderConnectionState } from '@shared/provider';
 import type { CreativePlan } from '@shared/concepts';
 
 describe('create-video-logic pure functions', () => {
@@ -263,6 +265,50 @@ describe('create-video-logic pure functions', () => {
       expect(isGenerateEnabled({ ...baseParams, isQualityPassed: false })).toBe(false);
       expect(isGenerateEnabled({ ...baseParams, isProviderReady: false })).toBe(false);
       expect(isGenerateEnabled({ ...baseParams, isSubmitting: true })).toBe(false);
+    });
+  });
+
+  describe('isProviderAcceptingJobs', () => {
+    const makeStatus = (
+      state: ProviderConnectionState,
+      mode: ProviderStatus['mode'] = 'bridge',
+    ): ProviderStatus => ({
+      mode,
+      state,
+      capabilities: null,
+      platformOrigin: 'https://muse.ai',
+      bridgeBaseUrl: 'http://127.0.0.1:47821',
+      compatibility: 'compatible',
+      hasApiKey: true,
+      secretStoreAvailable: true,
+      checkedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    it('busy still accepts a new job, because the queue runs them one at a time', () => {
+      expect(isProviderAcceptingJobs(makeStatus('busy', 'bridge'))).toBe(true);
+    });
+
+    it('ready and mock mode accept a new job', () => {
+      expect(isProviderAcceptingJobs(makeStatus('ready', 'bridge'))).toBe(true);
+      expect(isProviderAcceptingJobs(makeStatus('ready', 'mock'))).toBe(true);
+      expect(isProviderAcceptingJobs(makeStatus('needs_login', 'mock'))).toBe(true);
+    });
+
+    it('needs_login, not_installed, quota_limited, unsupported and error do not', () => {
+      const blockedStates: ProviderConnectionState[] = [
+        'needs_login',
+        'not_installed',
+        'quota_limited',
+        'unsupported',
+        'error',
+      ];
+      for (const state of blockedStates) {
+        expect(isProviderAcceptingJobs(makeStatus(state, 'bridge'))).toBe(false);
+      }
+    });
+
+    it('a null status does not', () => {
+      expect(isProviderAcceptingJobs(null)).toBe(false);
     });
   });
 
