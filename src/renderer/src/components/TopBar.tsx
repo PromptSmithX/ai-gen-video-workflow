@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import type { AppInfo, ProviderStatus } from '@shared/ipc';
 import { getApi, isFakeApi } from '../api';
 import { en } from '../i18n/en';
+import { Modal } from './Modal';
 import { ProviderStatusModal } from './ProviderStatusModal';
+import { useToast } from './Toast';
 
 interface TopBarProps {
   title: string;
@@ -18,6 +20,9 @@ export function TopBar({
   onProviderStatusChange,
 }: TopBarProps): React.JSX.Element {
   const [modalOpen, setModalOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const { showToast } = useToast();
   const showDemoBadge = isFakeApi();
 
   const fetchStatus = useCallback(async () => {
@@ -38,6 +43,24 @@ export function TopBar({
     return () => clearInterval(interval);
   }, [fetchStatus]);
 
+  const handleSwitchAccount = async () => {
+    setSwitching(true);
+    try {
+      const res = await getApi().provider.setupAction({ action: 'signOut' });
+      if (res.ok) {
+        onProviderStatusChange(res.data);
+        setSwitchOpen(false);
+      } else {
+        showToast(res.error?.message || en.museAccount.signOutFailed, 'error');
+      }
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : en.museAccount.signOutFailed, 'error');
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const canSwitchAccount = providerStatus?.setup?.muse4ai === 'running';
   const stateClass = providerStatus ? `status-${providerStatus.state}` : 'status-needs_login';
   const stateLabel = providerStatus ? en.provider.state[providerStatus.state] ?? providerStatus.state : en.app.loading;
 
@@ -62,6 +85,15 @@ export function TopBar({
           </span>
         </button>
 
+        <button
+          type="button"
+          className="provider-pill"
+          disabled={!canSwitchAccount || switching}
+          onClick={() => setSwitchOpen(true)}
+        >
+          {en.museAccount.switchButton}
+        </button>
+
         <span className="employee-badge">
           {en.app.employee}: {appInfo?.employeeId ?? '—'}
         </span>
@@ -73,6 +105,36 @@ export function TopBar({
         status={providerStatus}
         onStatusUpdated={(updated) => onProviderStatusChange(updated)}
       />
+
+      <Modal
+        isOpen={switchOpen}
+        onClose={() => {
+          if (!switching) setSwitchOpen(false);
+        }}
+        title={en.museAccount.confirmTitle}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={switching}
+              onClick={() => setSwitchOpen(false)}
+            >
+              {en.museAccount.cancelAction}
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={switching}
+              onClick={() => void handleSwitchAccount()}
+            >
+              {switching ? en.app.loading : en.museAccount.confirmAction}
+            </button>
+          </>
+        }
+      >
+        <p>{en.museAccount.confirmBody}</p>
+      </Modal>
     </header>
   );
 }

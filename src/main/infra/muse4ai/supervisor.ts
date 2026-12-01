@@ -53,6 +53,19 @@ export class Muse4aiSupervisor {
     this.d.logger.info('muse4ai.login_opened');
   }
 
+  /** Removes the signed-in Muse account and reopens the sign-in window, so the employee can use their own. */
+  async signOut(): Promise<void> {
+    this.d.spawn(this.d.exePath, ['--pod-signout']);
+    this.d.logger.info('muse4ai.signout_requested');
+    // wait for the copy to answer again, then let ensure() settle the state
+    const until = this.d.now() + (this.d.startTimeoutMs ?? 30_000);
+    while (this.d.now() < until) {
+      await this.d.sleep(1000);
+      if ((await this.health()).up) break;
+    }
+    await this.ensure();
+  }
+
   /** Another (unpatched) Muse4AI is running: ask it to quit, then start the bundled one. */
   async useBundled(): Promise<void> {
     this.d.spawn(this.d.exePath, ['--quit']);

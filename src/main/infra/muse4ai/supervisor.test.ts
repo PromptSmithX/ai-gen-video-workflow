@@ -24,12 +24,13 @@ function memSecrets(): SecretStore & { data: Map<string, string> } {
 }
 
 /** Fake Muse4AI: `up`/`pod` control /v1/health; a spawn with --pod-bootstrap writes `issueKey` to keyOut. */
-function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issueKey?: string | null; startsOnSpawn?: boolean }) {
+function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issueKey?: string | null; startsOnSpawn?: boolean; signOutUpAfterMs?: number | null }) {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pod-m4a-'));
   const secrets = memSecrets();
   const spawns: string[][] = [];
   const world = { up: opts.up ?? false, pod: opts.pod ?? true, validKey: opts.validKey ?? null };
   let clock = 0;
+  let signOutAt: number | null = null;
   const deps: Muse4aiSupervisorDeps = {
     exePath: 'C:/fake/Muse4AI.exe',
     bridgeBaseUrl: BASE,
@@ -41,6 +42,12 @@ function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issu
     spawn: (_exe, args) => {
       spawns.push(args);
       if (args[0] === '--quit') world.up = false;
+      if (args.includes('--pod-signout')) {
+        if (opts.signOutUpAfterMs !== undefined) {
+          world.up = false;
+          signOutAt = opts.signOutUpAfterMs === null ? null : clock + opts.signOutUpAfterMs;
+        }
+      }
       if (args.includes('--pod-bootstrap')) {
         const req = JSON.parse(fs.readFileSync(args[args.indexOf('--pod-bootstrap') + 1] as string, 'utf8')) as { keyOut: string };
         if (opts.startsOnSpawn !== false) world.up = true;
@@ -51,6 +58,10 @@ function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issu
       }
     },
     fetch: async (url, init) => {
+      if (signOutAt !== null && clock >= signOutAt) {
+        world.up = true;
+        signOutAt = null;
+      }
       if (!world.up) throw new Error('ECONNREFUSED');
       if (url.endsWith('/v1/health')) return { status: 200, json: async () => ({ ok: true, pod: world.pod }) };
       const auth = init?.headers?.Authorization;
@@ -62,7 +73,7 @@ function rig(opts: { up?: boolean; pod?: boolean; validKey?: string | null; issu
     now: () => clock,
     startTimeoutMs: 10_000,
   };
-  return { sup: new Muse4aiSupervisor(deps), spawns, secrets, world, workDir };
+  return { sup: new Muse4aiSupervisor(deps), spawns, secrets, world, workDir, clock: () => clock };
 }
 
 describe('Muse4aiSupervisor', () => {
@@ -134,5 +145,22 @@ describe('Muse4aiSupervisor', () => {
     const r = rig({ up: false, issueKey: 'msk_new' });
     await Promise.all([r.sup.ensure(), r.sup.ensure()]);
     expect(r.spawns.filter((a) => a.includes('--pod-bootstrap'))).toHaveLength(1);
+  });
+
+  it('signOut spawns --pod-signout and waits for the copy to answer again', async () => {
+    const r = rig({ up: true, validKey: 'msk_ok', signOutUpAfterMs: 2_000 });
+    r.secrets.set('bridge_api_key', 'msk_ok');
+    await r.sup.signOut();
+    expect(r.spawns).toEqual([['--pod-signout']]);
+    expect(r.clock()).toBeGreaterThanOrEqual(2_000);
+    expect(r.sup.status().muse4ai).toBe('running');
+  });
+
+  it('signOut reports failed when the copy never comes back', async () => {
+    const r = rig({ up: true, validKey: 'msk_ok', startsOnSpawn: false, signOutUpAfterMs: null });
+    r.secrets.set('bridge_api_key', 'msk_ok');
+    await r.sup.signOut();
+    expect(r.spawns[0]).toEqual(['--pod-signout']);
+    expect(r.sup.status().muse4ai).toBe('failed');
   });
 });
