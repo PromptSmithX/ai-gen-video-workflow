@@ -32,6 +32,8 @@ describe('Queue Screen', () => {
       state: 'RUNNING',
       idempotencyKey: 'idemp-1',
       attempt: 1,
+      outputMissingRecovery: false,
+      retryNotBefore: null,
       regeneratedFromJobId: null,
       reviewStatus: 'pending',
       segment: 0,
@@ -76,6 +78,8 @@ describe('Queue Screen', () => {
       state: 'AMBIGUOUS',
       idempotencyKey: 'idemp-2',
       attempt: 1,
+      outputMissingRecovery: false,
+      retryNotBefore: null,
       regeneratedFromJobId: null,
       reviewStatus: 'pending',
       segment: 0,
@@ -310,6 +314,45 @@ describe('Queue Screen', () => {
     const regularRow = screen.getByText('TS-REGULAR').closest('tr');
     expect(regularRow?.textContent).not.toContain('Flat Lay Product Review');
   });
+  it('shows the persisted retry counter, waiting state and local Cancel after remount', async () => {
+    const recovery: JobView = {
+      ...activeJobNoProgress,
+      job: { ...activeJobNoProgress.job, state: 'QUEUED', outputMissingRecovery: true, attempt: 2, retryNotBefore: new Date(Date.now() + 5000).toISOString() },
+      nextActions: ['cancel'],
+    };
+    mockList.mockResolvedValue({ ok: true, data: [recovery] });
+    vi.mocked(mockApi.jobs.cancel).mockResolvedValue({ ok: true, data: recovery });
+    const view = render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Retrying clip 1/1 · retry 1/3')).toBeDefined());
+    expect(screen.getByText('Muse replied without a video. Completed clips are saved.')).toBeDefined();
+    expect(screen.getByText(/Trying again in \ds\./)).toBeDefined();
+    expect(screen.queryByText(/copyright/i)).toBeNull();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(mockApi.jobs.cancel).toHaveBeenCalledWith({ jobId: recovery.job.id }));
+    view.unmount();
+    mockList.mockResolvedValue({ ok: true, data: [{ ...recovery, job: { ...recovery.job, state: 'RUNNING', attempt: 3, retryNotBefore: null } }] });
+    const running = render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Retrying clip 1/1 · retry 2/3')).toBeDefined());
+    expect(screen.getByText('Generating in a new Muse chat.')).toBeDefined();
+    running.unmount();
+  });
+
+  it('shows exhaustion without offering another Retry', async () => {
+    mockList.mockResolvedValue({ ok: true, data: [{
+      ...activeJobNoProgress,
+      job: { ...activeJobNoProgress.job, state: 'FAILED_PROVIDER', attempt: 4, outputMissingRecovery: true, errorCode: 'OUTPUT_MISSING', safeErrorMessage: 'Muse did not create a video after 4 attempts. Completed clips were kept.' },
+      nextActions: ['regenerate'],
+    }] });
+    const view = render(<Queue />);
+    await waitFor(() => expect(screen.getByText('Muse did not create a video after 4 attempts. Completed clips were kept.')).toBeDefined());
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDefined();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    view.unmount();
+  });
+
   it('an active montage job shows Clip 2/3', async () => {
     const montageJob = {
       ...activeJobNoProgress,

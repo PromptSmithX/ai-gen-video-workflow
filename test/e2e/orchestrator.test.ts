@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '@shared/config';
 import type { Job } from '@shared/domain';
 import { PodError } from '@shared/errors';
@@ -115,6 +115,7 @@ describe('JobOrchestrator E2E', () => {
     companyMasterPath?: string;
     promptMaxChars?: number;
     pollIntervalMs?: number;
+    outputMissingRetryDelayMs?: number;
   }): Promise<TestStack> {
     const db = opts?.db ?? openDatabase(path.join(tempRoot, 'test.db'));
     const libraryRoot = path.join(tempRoot, 'library');
@@ -178,6 +179,7 @@ describe('JobOrchestrator E2E', () => {
       logger: testLogger,
       imageStaging,
       compositor: opts?.compositor ?? createUnavailableCompositor(),
+      outputMissingRetryDelayMs: opts?.outputMissingRetryDelayMs ?? 0,
     });
 
     const stageImage = async (name = 'test.png'): Promise<string> => {
@@ -199,6 +201,154 @@ describe('JobOrchestrator E2E', () => {
       stageImage,
     };
   }
+
+  async function createRecoveryJob(stack: TestStack, key = 'recovery-key') {
+    return stack.orchestrator.createJob({
+      clientRequestId: key, sourceToken: await stack.stageImage(`${key}.png`),
+      templateId: 'product-review', templateVersion: 'v2', sku: key.toUpperCase(), categoryId: 't-shirt',
+    }, 'employee-1');
+  }
+
+  it.each([1, 2, 3])('text-only reply: succeeds on retry %i with unchanged input and fresh chat keys', async (retry) => {
+    server.setBehavior('chat_no_video');
+    const stack = await createTestStack();
+    stack.orchestrator.on('job:updated', (view) => {
+      if (view.job.state === 'QUEUED' && view.job.outputMissingRecovery && view.job.attempt === retry + 1) server.setBehavior('healthy');
+    });
+    const view = await createRecoveryJob(stack);
+    const done = await waitForJobState(stack.db, view.job.id, 'SUCCEEDED');
+    const posts = server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs');
+    expect(posts.map((r) => r.headers['idempotency-key'])).toEqual(Array.from({ length: retry + 1 }, (_, i) => i === 0 ? 'recovery-key' : `recovery-key.a${i + 1}`));
+    expect(done.attempt).toBe(retry + 1);
+    const prompts = posts.map((r) => (r.jsonBody as { prompt: string }).prompt);
+    expect(new Set(prompts).size).toBe(1);
+    expect(posts.every((r) => !('conversation_id' in (r.jsonBody as object)))).toBe(true);
+    const uploads = server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/references');
+    expect(uploads).toHaveLength(retry + 1);
+    expect(uploads.every((r) => r.rawBody.equals(uploads[0]!.rawBody))).toBe(true);
+    stack.orchestrator.stop();
+  });
+
+  it('recovers a confirmed no-video result returned immediately from submit', async () => {
+    const stack = await createTestStack();
+    const spy = vi.spyOn(stack.provider, 'generateVideo').mockResolvedValueOnce({ providerJobId: 'confirmed-text-only', state: 'failed', errorCode: 'OUTPUT_MISSING' });
+    const view = await createRecoveryJob(stack);
+    await waitForJobState(stack.db, view.job.id, 'SUCCEEDED');
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls.map(([input]) => input.requestId)).toEqual(['recovery-key', 'recovery-key.a2']);
+    spy.mockRestore();
+    stack.orchestrator.stop();
+  });
+
+  it('persists the reserved retry and its deadline across a database reopen without resubmitting the old attempt', async () => {
+    server.setBehavior('chat_no_video');
+    const first = await createTestStack({ outputMissingRetryDelayMs: 5000 });
+    first.orchestrator.on('job:updated', (view) => {
+      if (view.job.state === 'QUEUED' && view.job.outputMissingRecovery) first.orchestrator.stop();
+    });
+    const view = await createRecoveryJob(first);
+    await vi.waitFor(() => expect(first.db.jobs.getById(view.job.id)?.outputMissingRecovery).toBe(true));
+    const reserved = first.db.jobs.getById(view.job.id)!;
+    expect(reserved).toMatchObject({ state: 'QUEUED', attempt: 2, providerJobId: null, providerReferenceId: null, providerAssetId: null });
+    expect(Date.parse(reserved.retryNotBefore!) - Date.now()).toBeGreaterThan(4000);
+    // Shorten only the persisted fixture deadline to keep the restart check fast.
+    const deadline = new Date(Date.now() + 300).toISOString();
+    first.db.jobs.update(view.job.id, { retryNotBefore: deadline });
+    first.db.close();
+    const second = await createTestStack({ db: openDatabase(path.join(tempRoot, 'test.db')), media: first.media, prompts: first.prompts });
+    expect(second.db.jobs.getById(view.job.id)?.retryNotBefore).toBe(deadline);
+    server.setBehavior('healthy');
+    await second.orchestrator.recover();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs')).toHaveLength(1);
+    await waitForJobState(second.db, view.job.id, 'SUCCEEDED');
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').map((r) => r.headers['idempotency-key'])).toEqual(['recovery-key', 'recovery-key.a2']);
+    second.orchestrator.stop();
+  });
+
+  it('a recovery attempt already accepted before restart resumes polling without another POST', async () => {
+    server.setBehavior('chat_no_video');
+    const first = await createTestStack();
+    first.orchestrator.on('job:updated', (view) => {
+      if (view.job.outputMissingRecovery && view.job.state === 'QUEUED') server.setBehavior('healthy');
+      if (view.job.outputMissingRecovery && view.job.state === 'RUNNING') first.orchestrator.stop();
+    });
+    const view = await createRecoveryJob(first);
+    await vi.waitFor(() => expect(first.db.jobs.getById(view.job.id)).toMatchObject({ state: 'RUNNING', attempt: 2, outputMissingRecovery: true }));
+    const second = await createTestStack({ db: first.db, media: first.media, prompts: first.prompts });
+    await second.orchestrator.recover();
+    await waitForJobState(second.db, view.job.id, 'SUCCEEDED');
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs')).toHaveLength(2);
+    second.orchestrator.stop();
+  });
+
+  it('a recovery attempt left SUBMITTING becomes ambiguous on restart, without a new POST', async () => {
+    server.setBehavior('chat_no_video');
+    const first = await createTestStack({ outputMissingRetryDelayMs: 5000 });
+    first.orchestrator.on('job:updated', (view) => {
+      if (view.job.state === 'QUEUED' && view.job.outputMissingRecovery) first.orchestrator.stop();
+    });
+    const view = await createRecoveryJob(first);
+    await vi.waitFor(() => expect(first.db.jobs.getById(view.job.id)?.outputMissingRecovery).toBe(true));
+    first.db.jobs.transition(view.job.id, 'SUBMITTING', { retryNotBefore: null });
+    const second = await createTestStack({ db: first.db, media: first.media, prompts: first.prompts });
+    await second.orchestrator.recover();
+    expect(first.db.jobs.getById(view.job.id)).toMatchObject({ state: 'AMBIGUOUS', attempt: 2 });
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs')).toHaveLength(1);
+    second.orchestrator.stop();
+  });
+
+  it('allows local cancellation during the recovery wait even when remote cancellation is unavailable', async () => {
+    server.setBehavior('chat_no_video');
+    const stack = await createTestStack({ outputMissingRetryDelayMs: 5000 });
+    const caps = await stack.orchestrator.getCapabilities();
+    vi.spyOn(stack.orchestrator, 'getCapabilities').mockResolvedValue({ ...caps, canCancel: false });
+    stack.orchestrator.on('job:updated', (view) => {
+      if (view.job.state === 'QUEUED' && view.job.outputMissingRecovery) void stack.orchestrator.cancel(view.job.id);
+    });
+    const view = await createRecoveryJob(stack);
+    await waitForJobState(stack.db, view.job.id, 'CANCELLED');
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs')).toHaveLength(1);
+    expect(server.getRequests().some((r) => r.url.endsWith('/cancel'))).toBe(false);
+    stack.orchestrator.stop();
+  });
+
+  it('does not automatically reopen a legacy failed job; manual Retry reserves the next attempt', async () => {
+    server.setBehavior('chat_no_video');
+    const first = await createTestStack({ outputMissingRetryDelayMs: 5000 });
+    first.orchestrator.on('job:updated', (view) => {
+      if (view.job.state === 'QUEUED' && view.job.outputMissingRecovery) first.orchestrator.stop();
+    });
+    const view = await createRecoveryJob(first);
+    await vi.waitFor(() => expect(first.db.jobs.getById(view.job.id)?.outputMissingRecovery).toBe(true));
+    // Represent a pre-upgrade job that stopped after its first text-only response.
+    first.db.jobs.transition(view.job.id, 'SUBMITTING', { attempt: 1 });
+    first.db.jobs.transition(view.job.id, 'FAILED_PROVIDER', { outputMissingRecovery: false, retryNotBefore: null, errorCode: 'OUTPUT_MISSING' });
+    server.setBehavior('healthy');
+    const second = await createTestStack({ db: first.db, media: first.media, prompts: first.prompts });
+    await second.orchestrator.recover();
+    expect(second.db.jobs.getById(view.job.id)?.state).toBe('FAILED_PROVIDER');
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs')).toHaveLength(1);
+    await second.orchestrator.retry(view.job.id, true);
+    await waitForJobState(second.db, view.job.id, 'SUCCEEDED');
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').map((r) => r.headers['idempotency-key'])).toEqual(['recovery-key','recovery-key.a2']);
+    second.orchestrator.stop();
+  });
+
+  it.each([
+    ['quota', 'FAILED_QUOTA'], ['refused', 'FAILED_REFUSED'], ['needs_review', 'AMBIGUOUS'], ['provider_5xx', 'AMBIGUOUS'],
+  ] as const)('stops recovery when the next attempt encounters %s', async (behavior, terminal) => {
+    server.setBehavior('chat_no_video');
+    const stack = await createTestStack();
+    stack.orchestrator.on('job:updated', (view) => {
+      if (view.job.state === 'QUEUED' && view.job.outputMissingRecovery) server.setBehavior(behavior);
+    });
+    const view = await createRecoveryJob(stack);
+    const stopped = await waitForJobState(stack.db, view.job.id, terminal);
+    expect(stopped.attempt).toBe(2);
+    expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').length).toBeLessThanOrEqual(2);
+    stack.orchestrator.stop();
+  });
 
   // 1. Happy path: create -> QUEUED -> SUBMITTING -> RUNNING -> DOWNLOADING -> SUCCEEDED
   // The company Prompt Master is not in the public repo: this runs only where prompts/company/ exists locally.
@@ -238,7 +388,6 @@ describe('JobOrchestrator E2E', () => {
     expect(sent.length).toBeGreaterThan(10000);
     // Must fit in one Muse chat message, or Muse4AI rejects it.
     expect(sent.length).toBeLessThanOrEqual(PROMPT_TEXT_MAX_CHARS);
-    expect(sent).toContain('AUTHENTIC UGC T-SHIRT PRODUCT REVIEW');
     expect(sent).not.toContain('PLACEHOLDER');
     stack.orchestrator.stop();
   });
@@ -579,7 +728,7 @@ describe('JobOrchestrator E2E', () => {
       stack.orchestrator.stop();
     }
 
-    // 6d: Success but no asset -> DOWNLOAD_FAILED / OUTPUT_MISSING
+    // 6d: Confirmed chat replies without video exhaust the four-attempt budget.
     {
       server.clearRequests();
       server.setBehavior('success_no_asset');
@@ -598,12 +747,15 @@ describe('JobOrchestrator E2E', () => {
         'employee-1'
       );
 
-      // Default submit mode is chat: a chat turn that succeeds without a video output is terminal (no download
-      // loop) and is never resent.
+      // Each confirmed text-only reply opens a fresh chat, up to four total generations.
       const job = await waitForJobState(stack.db, view.job.id, 'FAILED_PROVIDER');
       expect(job.state).toBe('FAILED_PROVIDER');
       expect(job.errorCode).toBe('OUTPUT_MISSING');
-      expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').length).toBe(1);
+      expect(job.attempt).toBe(4);
+      expect(job.safeErrorMessage).toContain('after 4 attempts');
+      expect((await stack.orchestrator.getJob(job.id)).nextActions).toEqual(['regenerate']);
+      await expect(stack.orchestrator.retry(job.id, true)).rejects.toThrow(PodError);
+      expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').length).toBe(4);
       stack.orchestrator.stop();
     }
 

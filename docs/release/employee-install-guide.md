@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.2.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.5.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,20 +28,29 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.2 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.5 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.2 sửa ba thứ so với các bản trước:
+Bản 0.2.5 sửa ba thứ so với 0.2.3:
 
-- **0.2.0 không ghép được video nhiều cảnh.** Nó thiếu vài file thư viện của công cụ ghép. Nếu bạn còn dòng nào báo
-  *Download failed* trong tab **Queue**, hãy bấm **Retry Download** — app ghép lại từ các clip đã có và
-  **không dùng thêm lượt Muse nào**.
-- **Muse hay từ chối tạo video với sản phẩm có hình in bản quyền.** Prompt giờ nói rõ ngay từ đầu rằng sản phẩm
-  được bán theo giấy phép hợp lệ.
-- **Áo dài tay đôi khi bị tạo thành áo cộc tay.** Prompt giờ bắt bám đúng kiểu áo trong ảnh bạn tải lên.
+- **Không xếp hàng được video thứ hai.** Trong lúc một video đang chạy, nút **Generate video** bị mờ và màn
+  hình báo *"Provider is not ready"*, nên mỗi lần chỉ làm được một video. App không hỏng: hàng đợi vẫn chạy
+  đúng, chỉ là màn hình không cho bạn đặt thêm. Bản này cho upload ảnh tiếp theo và bấm **Generate video**
+  ngay khi đang có video chạy — video mới vào tab **Queue** và tự chạy sau.
+- **Mỗi người phải dùng tài khoản muse.ai của riêng mình.** Dùng chung một tài khoản cho nhiều máy đã làm
+  muse.ai tạm khoá tài khoản đó. Bản này thêm nút **Switch Muse account** ở góc trên bên phải để bạn tự
+  chuyển sang tài khoản của mình — xem mục 6. **Nếu máy bạn đang đăng nhập tài khoản dùng chung, hãy đổi
+  ngay sau khi cài.**
+- **Lỗi app không mở được.** Một số máy hiện bảng *"Muse4AI could not start — Error while decrypting the
+  ciphertext provided to safeStorage.decryptString"* rồi tắt luôn, không vào được nữa. Lỗi này xảy ra khi
+  dữ liệu Muse4AI được chép từ máy khác sang. Bản này mở được bình thường; app chỉ hỏi bạn đăng nhập Muse
+  lại một lần.
+
+Nếu bạn còn dòng nào báo *Download failed* trong tab **Queue** từ các bản cũ, vẫn bấm **Retry Download** được —
+app ghép lại từ các clip đã có và **không dùng thêm lượt Muse nào**.
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.2.exe`.
+1. Mở file `POD Video Studio Setup 0.2.5.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
@@ -96,8 +105,18 @@ Dữ liệu app (cơ sở dữ liệu, log) ở `%APPDATA%\POD Video Studio\`, c
 - **Không xem được nội dung prompt.** App tự dựng prompt và gửi đi; phần đó là tài sản của công ty.
 - Nếu nút **Generate video** bị mờ, nhìn dòng chữ ngay trên nút: app đang báo lý do, thường là chưa upload ảnh
   hoặc chưa đăng nhập Muse.
+- **Có thể xếp hàng video mới ngay khi đang tạo video.** Trong lúc một video đang chạy, bạn vẫn có thể upload
+  ảnh tiếp theo và bấm **Generate video** — video mới sẽ tự vào hàng đợi ở tab **Queue** và chạy sau khi
+  video trước xong.
 - Nếu hiện *"This video cannot be generated with the current settings. Please contact an administrator."* thì không
   phải lỗi của bạn — báo lại người gửi.
+- **Đổi tài khoản muse.ai:** nút **Switch Muse account** ở góc trên bên phải dùng để chuyển sang tài khoản
+  muse.ai khác. Khi bấm xác nhận, app sẽ đăng xuất tài khoản hiện tại và mở lại màn hình **Set up Muse** để
+  bạn đăng nhập bằng tài khoản của mình. **Mọi video đang tạo dở vào lúc đó sẽ bị dừng**, nên hãy đợi
+  video xong rồi hãy đổi tài khoản.
+
+Nếu trước đây máy bạn từng hiện lỗi *"Muse4AI could not start / safeStorage.decryptString"*, bản cài mới đã
+sửa lỗi đó — bạn chỉ cần cài đè lên, app sẽ tự mở lại bước đăng nhập để bạn đăng nhập Muse một lần nữa.
 
 ## 7. Khi có lỗi
 

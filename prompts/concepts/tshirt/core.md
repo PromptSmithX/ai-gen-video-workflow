@@ -1,6 +1,6 @@
 ## PRODUCT PRESERVATION CORE (PLACEHOLDER)
 
-This is an authentic UGC product review video of the exact T-shirt in the uploaded image.
+This is an authentic UGC product review video of the exact garment in the uploaded image.
 
 Preserve the exact uploaded artwork, print design and typography with complete fidelity.
 

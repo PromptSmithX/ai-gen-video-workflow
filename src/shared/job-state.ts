@@ -45,13 +45,13 @@ export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = 
   // DOWNLOADING -> QUEUED only for two-clip calendar jobs: clip A is saved, clip B is queued next.
   DOWNLOADING: ['SUCCEEDED', 'DOWNLOAD_FAILED', 'QUEUED'],
   SUCCEEDED: [],
-  // Manual retry (user acknowledged) re-queues the SAME job + SAME idempotency key.
+  // Manual retry (user acknowledged) re-queues the same local job; each new attempt has a distinct provider key.
   FAILED_RETRYABLE: ['QUEUED'],
   // Ambiguous is resolved only by reconciliation with the provider or explicit user decision.
   AMBIGUOUS: ['RUNNING', 'FAILED_PROVIDER', 'CANCELLED'],
   FAILED_REFUSED: [],
   FAILED_QUOTA: [],
-  // One manual retry after user acknowledgement (brief §4.5 PROVIDER_ERROR).
+  // One manual retry for PROVIDER_ERROR, or bounded recovery after confirmed OUTPUT_MISSING.
   FAILED_PROVIDER: ['QUEUED'],
   // A completed generation can be downloaded again without a new generation.
   DOWNLOAD_FAILED: ['DOWNLOADING'],

@@ -55,6 +55,16 @@ export const en = {
     outdatedButton: 'Use the bundled version',
     retryButton: 'Try again',
   },
+  museAccount: {
+    switchButton: 'Switch Muse account',
+    switchTitle: 'Sign out and switch to your own Muse account',
+    confirmTitle: 'Switch Muse account',
+    confirmBody:
+      'Any video still being made will be stopped, and you must sign in again before you can make another video.',
+    confirmAction: 'Switch account',
+    cancelAction: 'Cancel',
+    signOutFailed: 'Could not switch Muse account. Try again or check Muse4AI.',
+  },
   create: {
     title: 'Create Video',
     subtitle: 'Upload a product mockup and generate a realistic review video',
@@ -126,6 +136,8 @@ export const en = {
     generateButton: 'Generate video',
     generatingButton: 'Submitting job…',
     notReadyNotice: 'Provider is not ready. Generation requires provider state to be ready or in mock mode.',
+    busyQueueNotice:
+      'A video is currently being made. You can still generate another — it will wait in the Queue until this one finishes.',
     concept: {
       title: 'Concept',
       newConcept: 'New concept',
@@ -177,6 +189,13 @@ export const en = {
       clipB: 'Clip 2/2 — inside page',
     },
     montage: { clip: 'Clip {current}/{total}', clipPrompt: 'Clip {number}: {chars} / {max}' },
+    recovery: {
+      status: 'Retrying',
+      clip: 'Retrying clip {current}/{total} · retry {retry}/{max}',
+      explanation: 'Muse replied without a video. Completed clips are saved.',
+      waiting: 'Trying again in {seconds}s.',
+      generating: 'Generating in a new Muse chat.',
+    },
     confirmRetry: {
       title: 'Confirm Retry',
       message: 'I understand this will submit again.',

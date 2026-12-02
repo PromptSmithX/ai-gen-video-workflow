@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['out/**', 'dist/**', 'release/**', 'node_modules/**', 'coverage/**', 'vendor/muse4ai/.work/**', 'vendor/muse4ai/dist/**', 'vendor/muse4ai/.tmp/**', 'vendor/calendar-compositor/**', 'tools/calendar-compositor/.venv/**'] },
+  { ignores: ['out/**', 'output/**', 'dist/**', 'release/**', 'node_modules/**', 'coverage/**', 'vendor/muse4ai/.work/**', 'vendor/muse4ai/dist/**', 'vendor/muse4ai/.tmp/**', 'vendor/calendar-compositor/**', 'tools/calendar-compositor/.venv/**', 'tools/calendar-compositor/.pytest_cache/**', 'tools/calendar-compositor/.tmp-*/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

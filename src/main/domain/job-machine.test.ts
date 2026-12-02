@@ -5,6 +5,12 @@ import type { ProviderCapabilities } from '@shared/provider';
 import { assertTransition, isActive, isTerminal, nextActionsFor } from './job-machine';
 
 describe('job-machine', () => {
+  it('uses a four-attempt OUTPUT_MISSING budget and permits local cancellation while waiting', () => {
+    expect(nextActionsFor({ state: 'FAILED_PROVIDER', attempt: 3, errorCode: 'OUTPUT_MISSING' })).toEqual(['retry', 'regenerate']);
+    expect(nextActionsFor({ state: 'FAILED_PROVIDER', attempt: 4, errorCode: 'OUTPUT_MISSING' })).toEqual(['regenerate']);
+    expect(nextActionsFor({ state: 'FAILED_RETRYABLE', attempt: 4, outputMissingRecovery: true })).toEqual(['regenerate']);
+    expect(nextActionsFor({ state: 'QUEUED', attempt: 2, outputMissingRecovery: true, retryNotBefore: '2026-12-02T12:00:00Z' }, null)).toEqual(['cancel']);
+  });
   describe('assertTransition', () => {
     it('allows valid transitions', () => {
       expect(() => assertTransition('QUEUED', 'SUBMITTING')).not.toThrow();

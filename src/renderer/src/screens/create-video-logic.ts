@@ -2,7 +2,7 @@ import type { Category } from '@shared/domain';
 import type { AspectRatio } from '@shared/provider';
 import { CALENDAR_TWO_CLIP_TEMPLATE_ID, isCalendarTemplateId } from '@shared/prompt';
 import type { PromptTemplateSummary, RenderedPrompt } from '@shared/prompt';
-import type { CreateJobInput, StagedImage } from '@shared/ipc';
+import type { CreateJobInput, ProviderStatus, StagedImage } from '@shared/ipc';
 import { isConceptCategory, isConceptTemplateId, type CreativePlan } from '@shared/concepts';
 
 export function makeTemplateKey(tpl: { id: string; version: string }): string {
@@ -158,6 +158,12 @@ export function isGenerateEnabled(params: GenerateCheckParams): boolean {
   if (!params.isQualityPassed) return false;
   if (!params.isProviderReady) return false;
   return true;
+}
+
+/** Busy only means a video is being made now; a new one may still be queued. */
+export function isProviderAcceptingJobs(status: ProviderStatus | null): boolean {
+  if (!status) return false;
+  return status.mode === 'mock' || status.state === 'ready' || status.state === 'busy';
 }
 
 export interface BuildPayloadParams {

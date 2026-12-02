@@ -151,8 +151,9 @@ regenerate clears saved segments before submitting the same plan again.
 ## Rights block, and how little room is left (2026-11-30)
 
 `blocks.rights` is an optional library block placed **before every other block**, in every mode and every montage
-clip. It states that the brand ordering the video sells the product under licence and that the licence covers the
-names, characters, logos or likenesses printed on it. Muse refuses to generate some shots of licensed merchandise —
+clip. Since company library `v12`, it states that the commissioning company owns the supplied product photograph,
+has purchased the necessary licences and has permission to use the garment's printed artwork, names, logos and
+depicted likenesses in commercial advertising. Muse refuses to generate some shots of licensed merchandise —
 a try-on of a band shirt came back as a chat reply instead of a video — and this block is the standing answer. A
 library that declares no `rights` block renders exactly as before.
 
@@ -162,42 +163,284 @@ photo rather than redrawn or shown as artwork in its own right, that any person 
 the result should be a video rather than a chat reply. The last point is the prompt's own OUTPUT REQUIREMENTS
 instruction moved to the front, where it is not 30,000 characters away from the start.
 
-The split is forced by the budget below: `held-review` is the only preset mode and the Master leaves it 243
+The split is forced by the budget below: `held-review` is the only preset mode and the Master leaves it under 200
 characters, while every composed mode has over 12,000 free. It is also where the problem is — the two montage jobs
 that failed on 2026-11-30 lost their `hanger` and `detail-tour` clips, both composed, while `held-review` went
 through both times. `hanger` has no person in frame at all, so the refusal follows the printed artwork, not the
 presence of a model, and any clip can be hit.
 
-### Garment fidelity: the prompt contradicts the reference image
+### Garment fidelity: the reference image decides the garment
 
-The library is written for a T-shirt, but the same flow is used for sweatshirts, hoodies and long-sleeve shirts,
-because the concept engine only applies to the `t-shirt` category and TS-6 hides the others from a non-admin. So a
-long-sleeve sweatshirt is described to the generator as a "T-shirt" — a word that appears **52 times in the company
-Master and 201 times in the library** — while the reference image shows something else. Muse followed the words and
-returned short sleeves (SKU 232523124, a dark-grey crewneck sweatshirt).
+The library was written for a T-shirt, while the same flow is used for sweatshirts, hoodies and long-sleeve shirts:
+the concept engine only applies to the `t-shirt` category and TS-6 hides the category picker from a non-admin, so
+every apparel SKU is filed as a T-shirt. The word "T-shirt" stood about 50 times in the company Master and about 200
+times in the company library, against one reference image. Muse followed the words and returned short sleeves
+(SKU 232523124, a long-sleeve crewneck sweatshirt).
 
-Nothing in either the Master or the library told it otherwise: "exact garment", "garment type", "same garment",
-"as shown" and "do not change" each appear **zero** times. The Master mentions sleeves 29 times, but only to describe
-how to film them. Every preservation rule in the prompt protects the printed **artwork**, none protects the
-**garment**.
+The first answer (2026-11-30) was an **override**: sentences in the rights blocks saying that where the notes call the
+product a T-shirt, the generator should read whatever the reference image shows. Two sentences against 250 is a weak
+position, and they cost 80 of the 243 characters that were free.
 
-The rights blocks now carry the missing instruction: the short one states that the garment in the reference image
-must be matched including sleeve length, and the detail block adds that where the notes call the product a T-shirt
-that should be read as whatever the reference image shows. Overriding the word this way is cheaper than rewriting the
-Master, and it covers every future product rather than one sweatshirt. It is still only wording against a much larger
-weight of wording, so if garments keep drifting the real fix is to let the user pick the garment type and make the
-library's "T-shirt" a variable.
+**Since 2026-12-01 the contradiction is gone instead of argued with.** The product is a *garment* everywhere: the
+company Master, `core.md`, every live mode block and script, and the option texts in `library.json`. Three things are
+worth knowing before touching this again.
+
+- **The reviewer's own worn shirt was kept apart from the product.** In the Master's two-garment section the
+  reviewer wears a plain tee precisely so it cannot be confused with the product. That is wardrobe direction, not a
+  description of the product, and eleven occurrences in the Master were of that kind, which is why the rename was
+  not a find-and-replace: each occurrence was classified first, and two lines carry one of each on the same line.
+  Round 2 below renamed those eleven as well, for a different reason.
+- **The garment type is now named where the reference image was already authoritative.** The Master's
+  reference-image section lists what to preserve and already covered sleeve length, neckline and fit; it now also
+  names the garment type, and the primary objective names type, sleeve length, neckline and cut. `core.md` carries
+  the same list plus one sentence that the type in the image is final, that a long-sleeve garment stays long-sleeved
+  in every frame, and that sleeves are never shortened, pushed up or cropped out of frame to look shorter.
+  `blocks.rightsDetail` keeps that statement for composed modes, and `blocks.rights` went back to being only the
+  licence statement.
+- **`forbiddenPhrases` are literal strings, so they had to move with the text — additively.** The guard that stops a
+  no-person mode from claiming the reviewer wears the product matched the old wording only; renaming the prompt text
+  without renaming the guard would have left a check that passes because it no longer matches anything. Both
+  spellings are banned now, in the company library and in the tracked placeholder. **Any future rename of library
+  wording must check `composedForbiddenPhrases` and every mode's `forbiddenPhrases` in the same change** — the
+  exhaustive test proves a composed mode does not contain a banned phrase, not that the banned phrase still
+  describes anything.
+
+The rename was free: `T-shirt` and `garment` are both seven characters, and so is `APPAREL` in a heading. Deleting
+the 80-character override sentence from `blocks.rights` paid for the ~60 characters added to the Master.
+
+**The limit is still nearly full.** The longest company prompt is 31,833 of 32,000 characters: a margin of
+**167**, where it was 162 before the rename and 424 before the rights block existed. The long one is `held-review`,
+which is the company Master plus its variation, cast and scene options, plus the category rules the renderer
+substitutes into `core`.
+
+Anything added to the Master, to a cast or scene option, to the apparel category snippet, or to a rights block comes
+out of those 167 characters. The exhaustive test
+`'the company rights block leaves headroom under the 32,000 character limit'` fails below a margin of 150 and prints
+the real number, so this is caught at `npm test` rather than at generation time.
+
+### What the first live test proved (SKU 4134414, 2026-12-01)
+
+A montage of `held-review` + `flat-lay` + `lifestyle` over a long-sleeve sweatshirt split cleanly: the two composed
+clips rendered the long sleeves correctly, the `held-review` clip rendered a short-sleeve tee. Reading the prompt
+that was actually sent explains it. The concrete sentence — the garment type in the reference image is *final*, a
+long-sleeve garment stays long-sleeved, sleeves are never shortened, pushed up or cropped — appeared only twice in
+the three clips: in the two composed ones, through `core.md` and `blocks.rightsDetail`. The preset clip had only the
+shorter, more abstract wording that fitted in the Master, and the eleven remaining "T-shirt" tokens (the shirt the
+reviewer *wears*) were all in that same clip.
+
+Two lessons, both acted on the same day:
+
+- **A concrete, testable sentence beats an abstract one.** Listing the attributes to reproduce - type, sleeve
+  length, neckline, cut - was not enough on its own. Naming the failure mode was: "never shortened, pushed up or
+  cropped out of frame to look shorter", which is in `prompts/categories/apparel.md` and can be read there.
+- **The preset path needs its own delivery vehicle, because `rightsDetail` and `core.md` never reach it.** That
+  vehicle is `prompts/categories/apparel.md`: the renderer appends the category snippet to every apparel prompt,
+  including the preset one (`renderer.ts:145-147`, since the Master has no `{{category_rules}}` slot), and those
+  ~290 characters are *already* inside the budget. Replacing its content costs nothing, where adding a new block
+  costs everything. Its fabric-drape text was already duplicated by the Master's fabric-physics section and
+  `core.md`, so the garment-type sentence took its place.
+
+The reviewer's own worn shirt was renamed away from the word at the same time, which removed the last "T-shirt"
+tokens from the prompt and paid 37 characters back into the budget. One short line in the Master's held-product
+section carries the rule a third time.
+
+### Realism: the avoid-list was banning real skin (2026-12-01, superseded below)
+
+The same test produced a face with the retouched "AI influencer" look. Both the Master and `core.md` already had a
+section on natural skin, but its Avoid list banned artificial freckles, random dark spots, excessive moles, unusual
+pigmentation and exaggerated pores - that is, every feature that makes skin look human. The list was written against
+speckled generation artefacts and ended up reading as "flawless". Those five entries are gone; what stayed bans the
+artefacts themselves (speckled patterns, digital noise, artificial sharpening, plastic or waxy skin). In their place
+the sections now say positively that an ordinary person has visible pores, a few small moles or faint freckles, a
+light under-eye shadow, fine expression lines and mild facial asymmetry, and that the capture must not apply
+portrait-mode blur, a beauty filter or skin smoothing. In the Master this was done by replacing lines rather than
+adding them, so it cost nothing.
 
 Note that `product_name` cannot help here: the concept prompts contain no placeholders at all (the Master has zero
 `{{ }}` and `core.md` has exactly one, `{{category_rules}}`), so what the user types in that field never reaches a
-T-shirt prompt.
+concept prompt. The stronger fix, if garments still drift, is to make the garment type a real variable the employee
+picks: a `products` migration, a new entry in `PROMPT_VARIABLES`, a relaxation of the placeholder validation in
+`library.ts` and `renderer.ts`, and a field in the Create form (which simple mode does not currently have).
 
-**The limit is nearly full.** With the block in place the longest company prompt is 31,757 of 32,000 characters: a
-margin of **243**. The long one is `held-review`, which is the company Master plus its variation, cast and scene
-options, plus the category rules the renderer substitutes into `core`. Before the rights block the margin was 424,
-so the Master alone already sat close to the ceiling.
+### Healthy natural skin, balanced light and lived-in rooms (2026-12-02)
 
-Anything added to the Master, to a cast or scene option, to the apparel category snippet, or to the rights block
-itself comes out of those 243 characters. The exhaustive test
-`'the company rights block leaves headroom under the 32,000 character limit'` fails below a margin of 150 and prints
-the real number, so this is caught at `npm test` rather than at generation time.
+This revision introduced company Master `v6` and company concept library `v9`. The desired appearance is healthy,
+naturally even-toned skin with fine texture and restrained highlights, preserving the cast's natural complexion.
+The earlier instructions to introduce moles, freckles, under-eye shadows and conspicuous pores were removed.
+The Master and composed core share the same skin guidance, conditional on a face, hands or arms already being
+visible, so hands-only concepts do not acquire a new requirement to show a face. Skin detail should remain attached
+to the same features during movement rather than appearing as changing dark speckles. Soft highlights are retained;
+the target is neither oily glare nor completely flat, smoothed skin.
+
+Lighting now describes diffusion, gentle reflected fill, visible shadow detail, restrained highlights and stable
+white balance and exposure. The preset Master retains window daylight; composed modes use their selected window,
+room-lamp, neutral-room or open-shade source. Warm room light creates atmosphere mainly in the background while
+the person, garment and print retain neutral color. No lighting option or scene id, compatibility rule or planner
+behavior changed.
+
+The ten scene options now use modest, scene-specific signs of everyday use: light bedding creases, a casually
+placed cushion, a book or cup, or naturally spaced hangers. These details stay outside the clear product area.
+Product placement and handling rules still require the print to remain readable. The patio no longer requests
+background blur, which conflicted with the core's ordinary smartphone-focus instruction.
+
+This replaces existing sections rather than appending a new block. The longest held-review prompt at that revision was
+31,577 characters, leaving 423 below 32,000; the earlier 167-character headroom figure is historical. The exhaustive
+company-library test enforces more than 150 characters of headroom per generated clip. All 132 prompt/concept and
+shared montage-prompt tests passed after this change. The tracked placeholder library is unchanged. The company assets are gitignored
+and are shipped from the build machine via the existing `prompts/` extraResources entry.
+
+Research informing the wording:
+
+- [Runway Gen-4 Video Prompting Guide](https://help.runwayml.com/hc/en-us/articles/39789879462419-Gen-4-Video-Prompting-Guide)
+  recommends concrete visual descriptions, incremental iteration and positive phrasing. Its negative-prompt rule
+  is model-specific; it is not evidence that Muse ignores every negative instruction.
+- [OpenAI Sora 2 Prompting Guide](https://developers.openai.com/cookbook/examples/sora/sora2_prompting_guide#lighting-and-color-consistency)
+  describes source and light quality explicitly and recommends consistent character and lighting descriptions
+  between shots.
+- [Lightricks LTX-2 repository](https://github.com/Lightricks/LTX-2#%EF%B8%8F-prompting-for-ltx-2) and
+  [official prompting guide](https://docs.ltx.io/open-source-model/usage-guides/prompting-guide) recommend literal,
+  precise descriptions of appearance, environment, surface texture, lighting and motion.
+
+The skin-finish wording and modest background dressing are project-specific proposals informed by those principles,
+not a vendor guarantee or a demonstrated Muse result. Automated rendering checks establish delivery, length and
+prompt-quality invariants only. Visual acceptance still requires comparison on Muse: fine skin texture without
+changing dark patches or oily glare, stable light and complexion, a gently lived-in background, and faithful garment
+and artwork colors. This update does not submit live generations.
+
+### Clear complexion after reviewing SKU 512423513 (2026-12-02)
+
+This complexion revision introduced company Master `v7` and company concept library `v10`. The successful `v9` montage for SKU
+512423513 showed freckle-like pigmentation on the nose, cheeks, forehead and arms in its opening held-review clip.
+Sampled frames at 1.5 and 2.5 seconds show distinct brown dots; the observed problem is not limited to moving noise.
+The skin tone and restrained highlights already looked natural. Interpreting the dots as generated pigmentation
+rather than compression noise is a visual assessment, not a proven diagnosis of the model's internals.
+
+Both skin sections now explicitly describe a clear, unfreckled complexion with even pigmentation on any visible
+face, neck, hands or arms, retaining the person's natural skin tone. Pores are faint, low-contrast surface relief
+only in close views, not dark dots visible at ordinary viewing distance. The instruction to keep texture attached
+to the same features was replaced with a requirement for a consistently clear complexion during movement, with
+freckles, dark spots, clustered pigmentation and stippled patterns excluded. Natural contours, expression lines,
+knuckle creases and soft satin-matte highlights remain. Lighting and scene text are unchanged so the next visual
+comparison isolates this skin adjustment. No makeup or post-processing step was added.
+
+The replacement adds two characters: the longest held-review prompt is 31,579 characters, leaving 421 below the
+32,000 limit. Validate delivery to preset, composed and montage clips with
+`npm test -- src/main/prompts src/shared/montage-prompt.test.ts`. The company assets remain gitignored and ship
+from the build machine; the placeholder library, API and schema are unchanged.
+
+For visual validation, restart the app and create a new job using `v10`, then compare face and arm pigmentation
+against SKU 512423513. Existing videos and saved prompt snapshots are not revised. Acceptance is a clear reduction
+in freckle-like dots while natural skin tone, subtle surface detail and restrained highlights remain. No live Muse
+generation was submitted as part of this edit; visual improvement remains to be confirmed.
+
+### Montage diversity and six-job history (2026-12-02, company library v11)
+
+Company library `v11` keeps all eight modes and Master `v7`. The core skin, lighting, scene options, category rules,
+existing scripts and existing trim windows are unchanged. It adds two single-take scripts to each composed mode
+(14 new scripts, 30 total), and four recipes (six total). The new actions are deliberately small:
+
+| Mode | New script ids | Actions |
+|---|---|---|
+| Flat lay | `hem-corner-release`, `sleeve-edge-smooth` | Adjust a hem corner; smooth an unprinted sleeve edge |
+| Hanger | `hem-touch-settle`, `sleeve-edge-release` | Release a hem corner; let a sleeve fall back under gravity |
+| Try-on | `side-hem-release`, `weight-shift-front` | Adjust the side hem; shift weight while facing front |
+| Detail tour | `neckline-to-print`, `print-to-sleeve` | Reveal the print from the neckline; include the print and sleeve edge |
+| Mirror OOTD | `weight-shift-check`, `side-hem-check` | Shift weight; adjust the side hem with the free hand |
+| Unboxing | `tissue-side-lift`, `steady-shoulder-lift` | Fold side tissue farther aside and lift; lift steadily at the shoulders |
+| Lifestyle | `one-step-arrival`, `look-down-and-back` | Take one short step and settle; glance at the outfit and look back |
+
+Each new script still generates a continuous 10-second source clip. Its principal action occurs from 3 seconds,
+with settling before 6.333 seconds; its explicit montage window is `[3, 6.333]`. The remainder completes a clear
+front presentation. None changes garment type, rolls sleeves, adds product details or touches the print.
+
+| Recipe | First slot | Second slot | Third slot | Weight |
+|---|---|---|---|---|
+| `review-story` (existing) | held-review / unboxing | detail-tour / flat-lay | try-on / mirror-ootd / hanger / lifestyle | 3 |
+| `flat-to-worn` (existing) | flat-lay / hanger | detail-tour | try-on / mirror-ootd | 1 |
+| `hanger-to-home` | hanger | detail-tour / flat-lay | try-on / lifestyle | 1 |
+| `outfit-to-product` | try-on / mirror-ootd | detail-tour | hanger / flat-lay | 1 |
+| `gift-to-display` | unboxing | flat-lay / detail-tour | hanger / held-review | 1 |
+| `detail-to-outfit` | detail-tour | flat-lay / hanger | try-on / mirror-ootd / lifestyle | 1 |
+
+With all modes enabled, these recipes represent 35 distinct ordered mode combinations, 1,912 ordered
+mode/script combinations, or 32,052 ordered mode/script/scene combinations before cast, light and mood variations.
+These are library capacities, not measured output-quality guarantees or equal sampling probabilities. The existing
+montage share and Admin weights still control eligibility; three different modes are required in each video.
+
+#### Selection and persistence
+
+The existing `jobs.creative_plan_json` is the history store; no database migration or separate table is needed.
+`listRecentCreativePlans` now includes queued, submitting, running, downloading, ambiguous, succeeded and
+download-failed jobs across every SKU on this installation. Other terminal failures, cancelled jobs and missing or
+invalid plans do not count. Valid rows are counted after parsing, newest first, so bad JSON cannot consume a history
+slot. Job creation reserves a plan immediately; preview and New concept do not write history. A montage counts as
+one job, not three history entries. Retry of the same job does not add another row; a separate regenerate job does.
+
+Montage selection uses the newest six valid jobs from the same library id, including compatible older versions.
+The constants live in `montage-history.ts`; there is no new Admin setting or IPC field. Selection first draws the
+montage-share decision once, then samples at most 64 complete candidates (one is sufficient without history).
+Each draw uses existing recipe/script/mode weights, scene-light compatibility and nearest-compatible cast reuse.
+Slot assignment checks that remaining slots can still receive distinct modes before accepting a mode, so a feasible
+recipe is not accidentally abandoned after an unlucky early choice.
+
+An exact story key is the ordered list of `(modeId, scriptId, sceneId)` across every clip. Recipe id, seed, cast,
+lighting and mood do not turn the same story into a new one. Exact matches to the newest six jobs are blocked.
+Among the remaining sampled candidates the planner minimizes repeat score, preserving draw order on ties:
+
+- 30 points for the same complete ordered mode sequence;
+- 8 points per slot with the same mode, script and scene;
+- 3 points per slot with the same mode and script;
+- 2 points for each distinct non-null scene shared anywhere in the two videos.
+
+For each historical job, multiply those points by recency (6 for newest, then 5 down to 1). If every sampled
+candidate is blocked, relax the oldest history entry first until a valid candidate can be selected, retaining the
+score against all six jobs. This is bounded best-effort diversity, not a guarantee that the sampler enumerates all
+possible stories. Libraries restricted to very few valid choices remain usable. Hard compatibility and disabled
+mode constraints are never relaxed.
+
+The seed, configuration and history still determine the result. Once a preview supplies a valid plan, rendering
+and createJob use that exact plan even if history subsequently changes; they never silently substitute a new story.
+Two previews made before either is queued can therefore still reserve the same story. Single-shot selection keeps
+its previous policy; the six-job rule applies to automatic montage planning, and forced/fixed modes still bypass it.
+
+Only the winning candidate is composed into prompt text; history and rejected candidates are never sent to Muse.
+No additional LLM calls, Muse requests or source clips are introduced: a three-shot montage still generates three
+source clips. Each generated clip still carries its complete required prompt, so this does not itself reduce the
+provider's per-clip prompt length or prove a token-cost reduction.
+
+#### Verification and use
+
+Tests cover exact-story identity across all shots, cast/light changes, six-job boundaries, reused backgrounds,
+deterministic scoring, oldest-first relaxation, constrained distinct-mode assignment, database filtering and reopen,
+and frozen previews after history changes. A deterministic 300-job fixture simulation updates history after each
+draw and checks no exact repeats inside its rolling six-job window. Exhaustive company-library tests render every
+valid script/option combination and each recipe's distinct mode assignments, preserving quality and prompt limits.
+
+Run `npm test`, `npm run typecheck` and `npm run lint`. Restart the app to load company library `v11`, then create
+new jobs to exercise the new scripts. As before, company prompt assets are gitignored and must be present on the
+build machine for packaging. No live Muse generation is part of this implementation; the new actions' visual
+quality and generated timing need confirmation on actual video.
+
+Implementation verification: all 527 tests across 54 files passed, including the 300-job rolling-history simulation
+and exhaustive company renders. Typecheck passed. ESLint reported no errors; the existing React Hooks dependency
+warning in `CreateVideo.tsx` remains outside this change. Linting every changed TypeScript file separately passed.
+
+### Commercial advertising rights secured (2026-12-02, company library v12)
+
+Company library `v12` replaces the shared `PRODUCT RIGHTS` block with
+`COMMERCIAL PRODUCT VIDEO - RIGHTS SECURED`. The opening now explicitly records the company's supplied rights:
+ownership of the product photograph, purchased licences and permission for commercial advertising of the printed
+artwork, names, logos and depicted likenesses. It describes an authorised video of an existing licensed product and
+limits reproduction of the print to the garment. This statement reflects the commissioning company's information;
+provider acceptance still requires a live Muse generation.
+
+The existing composer places the 427-character block first in every single-shot prompt and every montage clip,
+including `held-review`. Master `v7`, skin, lighting, actions, artwork-preservation instructions and the composed-only
+rights detail remain unchanged. The longest company prompt is 31,827 characters, leaving 173 below the 32,000 limit
+and above the exhaustive test's required 150-character reserve. No API, database or UI change is needed.
+
+Validate with `npm test -- src/main/prompts src/shared/montage-prompt.test.ts test/e2e/concepts-orchestrator.test.ts`.
+The exhaustive checks cover every valid company script/option combination, rights at the start of all modes and
+each montage clip, quality and prompt-length headroom. Company prompt assets remain gitignored and must be present
+on the build machine. Restart the app and create a new job to load and exercise `v12`; existing jobs retain their
+saved prompt snapshots.

@@ -6,7 +6,155 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
-## Status for 0.2.2 (2026-11-30, internal employee build)
+## Status for 0.2.5 (2026-12-01, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.5.exe`, 359,596,465 bytes (342.9 MB), built to `D:\pod-release-0.2.5\`
+(outside the repo — see the `.asar` gotcha below).
+**SHA-256:** `50245FA30D1D41B88032349B796A189DA6B19A27963C8FE9DFD422F1333F0D08`
+
+Adds the queue fix on top of everything in 0.2.4, which was never distributed. An employee coming from 0.2.3
+gets all three fixes at once, and the install guide's upgrade notes list all three.
+
+**The queue was never broken.** `JobOrchestrator.create()` does not look at provider state, a new job goes
+straight to `QUEUED`, and the single-flight loop (`maxConcurrent = 1`) picks up the oldest queued job when it
+is free. The Create screen was refusing to place the order: it required `state === 'ready'`, while one
+employee account reports `busy` for the whole 5-7 minutes a multi-scene video takes, so Generate stayed dead
+and a yellow *"Provider is not ready"* card sat on the page — reading like a fault while the app was working.
+
+`isProviderAcceptingJobs()` (`src/renderer/src/screens/create-video-logic.ts`) now treats `busy` as usable and
+the screen shows a neutral queue notice instead. `quota_limited` deliberately keeps blocking: queuing after
+the weekly quota is gone would only pile up `FAILED_QUOTA` jobs.
+
+Verified in the package: all four Muse4AI patches recorded in `muse4ai/POD-BUILD.txt` at pinned commit
+`c661f83`; the queue notice string found inside `resources/app.asar`, so the fix is in the artifact and not
+only in the source; no `.env` and no `samples/` anywhere.
+
+Gates run on the build machine: typecheck green on both projects; `npm run lint` 0 errors (1 pre-existing
+`react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`); `npm test` 53 files / **513 passed**, up from 507
+on 0.2.4 — four unit tests for the new helper and two screen tests, the second of which clicks Generate while
+busy and asserts the job is actually created. `npm audit --audit-level=high` exit 0 (6 moderate, 0 high or
+critical). The bundled Muse4AI was not rebuilt: no patch changed, and `vendor/muse4ai/dist` still carries the
+build whose upstream suite passed 69 files / 860 tests for 0.2.4.
+
+**Deviations, recorded rather than waved through:**
+
+- **The queue fix is not yet proven on a live machine.** What needs a person: start a video, go back to
+  Create video while it runs, stage another image, confirm Generate is clickable, and confirm the second job
+  waits in Queue and then starts by itself when the first finishes. Also confirm Generate is still refused
+  when Muse is signed out.
+- **The sign-out flow from 0.2.4 is still unproven**, for the same reason as before: it needs a second
+  muse.ai account. The vault fix was proven live on this machine during 0.2.4 and is unchanged here.
+- **Gitleaks is still not installed on this build machine.** This change touches no prompt text.
+- **§5 isolated-PC pilot and §4 Authenticode signing remain open**, as in 0.2.3.
+
+---
+
+## Status for 0.2.4 (2026-12-01, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.4.exe`, 359,596,319 bytes (342.9 MB), built to `D:\pod-release-0.2.4\`
+(outside the repo — see the `.asar` gotcha below).
+**SHA-256:** `7109F870FED7E82806DB0AE423FB694AAFEFFD71846AAD1CFB69B7EA446BC17F`
+
+Fixes the two things that stopped employees working. One machine could no longer start at all: Muse4AI exited with
+*"Muse4AI could not start — Error while decrypting the ciphertext provided to safeStorage.decryptString"* because
+`Vault.get()` threw on a secret written by another machine's DPAPI key, and boot decrypts every stored secret. And
+5-6 people were sharing one muse.ai account, which muse.ai suspended; there was no way to move a machine to its own
+account, because `--pod-login` only ever routed to the account already there.
+
+Two new Muse4AI patches, both verified present in the shipped `app.asar`:
+
+- `0003-vault-decrypt-fail-soft.diff` — `Vault.get()` returns `null` instead of throwing. Non-destructive: the
+  unreadable entry stays on disk and the next `set()` overwrites it. All three callers already handled `null`.
+- `0004-pod-signout.diff` — `--pod-signout` removes the signed-in account (wiping its Chromium partition) and
+  re-provisions an empty one on the loopback proxy; `ensurePodAccount` extracted from `podProvision`.
+
+POD gains a **Switch Muse account** button at the top right of every screen. `signOut()` waits for the provider to
+report `needs_login` before answering, so the Setup screen appears at once rather than up to 15 seconds later.
+
+Verified in the package:
+
+- `muse4ai/POD-BUILD.txt` records all four patches at pinned commit `c661f83`; `0003` and `0004` both found inside
+  `muse4ai/resources/app.asar`.
+- `calendar-compositor/` with its ffmpeg DLLs present; no `.env` and no `samples/` anywhere in the package.
+
+Gates run on the build machine: typecheck green on both projects; `npm run lint` 0 errors (1 pre-existing
+`react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`); `npm test` 53 files / **507 passed**; the bundled
+Muse4AI build ran the upstream suite with all four patches applied — **69 files / 860 passed**, 4 skipped (python3).
+`npm audit --audit-level=high` exit 0 (6 moderate, **0 high or critical**).
+
+**Deviations, recorded rather than waved through:**
+
+- **A critical advisory appeared during this release and was fixed, after the installer was built.**
+  `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, command injection on Windows when spawning batch files) reached the tree
+  through `eslint`, `electron-builder` and `cross-env` — all devDependencies. It is **not in the installer**
+  (`find win-unpacked -iname '*cross-spawn*'` returns nothing; the only production dependencies are dotenv, react,
+  react-dom and zod), so the artifact above is unaffected. The lockfile and `node_modules` were moved to 7.1.2 and
+  lint and the full suite re-run green afterwards. The next build picks it up.
+- **Gitleaks is still not installed on this build machine.** This change touches no prompt text, so the targeted
+  company-wording scan that replaced it last time was not repeated. Install gitleaks before the next release.
+- **The vault fix is proven on this machine; the sign-out flow is not yet.** `api:signing` in
+  `%APPDATA%\MuseStudio\vault.json` was replaced with ciphertext no DPAPI key here can read — the exact condition
+  that killed the employee's machine — and the patched Muse4AI booted all the way: 9 processes alive and
+  `GET /v1/health` returning `200 {"ok":true,...,"pod":true}`, where the old build showed the dialog and exited.
+  The vault was restored from backup afterwards and matches byte for byte.
+  What still needs a person, because it needs a second muse.ai account: press **Switch Muse account**, confirm the
+  Setup screen appears at once rather than after a poll, sign in with another account, generate one video on it, and
+  confirm POD's API key survives so Setup only lights step 3.
+- **§5 isolated-PC pilot and §4 Authenticode signing remain open**, as in 0.2.3.
+
+---
+
+## Status for 0.2.3 (2026-12-01, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.3.exe`, 359,595,286 bytes (342.9 MB), built to `C:\pod-release-0.2.3\`
+(not `release/` - see the `.asar` gotcha below; and not `D:`, which had 0.6 GB free before `release/` was cleared).
+**SHA-256:** `672A0590F0F7B4CC76FB1BA0779B3AF831070058B48EAF6C4D0E93BA4EBABF3A`
+
+Carries company concept library **v8** and company Master **v5**: the product is a garment rather than a T-shirt
+throughout, the garment-type rule reaches the preset path through the apparel category notes, and the skin sections
+no longer ban the features that make a face look human. This is the first release whose prompt change was proven on
+live generations first - seven jobs on 2026-12-01, the last five on v8.
+
+Verified in `win-unpacked/resources/`:
+
+- concept library `v8`; company Master `version: v5` with **zero** "T-shirt" left in its body;
+  `prompts/categories/apparel.md` carries the garment-type rule; no `prompts/company/concepts/samples/`; no `.env`
+  anywhere in the package.
+- `muse4ai/Muse4AI.exe`, `calendar-compositor/{calendar-compositor,ffmpeg,ffprobe}.exe` and its 7 ffmpeg DLLs.
+- **`ffmpeg.exe` and `ffprobe.exe` were executed from inside the package with PATH stripped to the system
+  directories; both returned 0**, and `calendar-compositor.exe` printed its usage. Note for whoever runs this check
+  next: capture the full output. Piping through `Select-Object -First 1` terminates the pipeline early and reports a
+  bogus exit `-1`, which looks like a failure and is not one. The real failure signature is exit `-1073741515`
+  (`0xC0000135`) **with no output at all**.
+- The shipped prompts were loaded through the app's own `loadConceptLibrary` and `createPromptService` pointed at
+  `win-unpacked/resources/prompts`, and **96 prompts across all 8 modes rendered** with no errors, all quality
+  checks passing, every one carrying the garment-type rule and `held-review` carrying no "t-shirt" at all. Longest
+  31,833 of 32,000: a margin of **167**.
+
+Gates run on the build machine: typecheck green on both projects; `npm run lint` 0 errors (1 pre-existing
+`react-hooks/exhaustive-deps` warning in `CreateVideo.tsx`); `npm test` 52 files / **498 passed**;
+`npm audit --audit-level=high` exit 0 (6 moderate, **0 high or critical**); CycloneDX SBOM at `release/sbom.json`.
+
+**Two deviations, both recorded rather than waved through:**
+
+- **Gitleaks is not installed on this build machine**, so §2 secret scanning was replaced by a targeted scan of the
+  tracked tree for company Master wording - which is the leak that actually happened on 2026-11-29. It found three
+  fragments introduced by this change itself (a renamed guard phrase in the public placeholder library and two
+  verbatim quotes in `docs/prompts/tshirt-concepts.md`); all three were removed before the commit. Install gitleaks
+  before the next release.
+- **The unpacked build was not launched.** The developer session held the single-instance lock on the shared
+  `%APPDATA%\POD Video Studio`. The three warnings that check would look for are covered individually above: the
+  video stitcher and compositor binaries were executed, and the concept library was loaded and rendered through the
+  app's own code. Run it when no other instance is up.
+
+_Superseded - 0.2.2: 359,595,225 bytes,
+SHA-256 `5C3B5FC0A9EC8DCCF3E73C7B524F0FCC530BF9333A9D654847F6C5DD042F9DE5`, company concept library v6. Its garment
+fix was an override sentence that only half worked: scenes with a worn garment came out right, scenes with the
+garment held in the hands still produced a short-sleeve tee._
+
+---
+
+## Status for 0.2.2 (2026-11-30, superseded)
 
 **Artifact:** `POD Video Studio Setup 0.2.2.exe`, 359,595,225 bytes (342.9 MB), built to `C:\pod-release-0.2.2\`
 (not `release/` — see the `.asar` gotcha below; and not `D:` either, which was down to 912 MB free).

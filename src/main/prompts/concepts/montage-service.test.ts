@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { joinMontagePrompt, splitMontagePrompt } from '@shared/prompt';
 import { createPromptService } from '../service';
 import { loadConceptLibrary } from './library';
-import { montageClipPlan } from '@shared/concepts';
+import { montageClipPlan, type CreativePlan } from '@shared/concepts';
 import { makeMontageFixtureLibrary } from '../../../../test/helpers/montage-fixture';
 
 const CONCEPT_TEMPLATE_ID = 'tshirt-concepts';
@@ -15,11 +15,11 @@ describe('montage service', () => {
   const fixtures: Array<{ cleanup(): void }> = [];
   afterEach(() => fixtures.splice(0).forEach((fixture) => fixture.cleanup()));
 
-  function setup() {
+  function setup(history: CreativePlan[] = []) {
     const fixture = makeMontageFixtureLibrary();
     fixtures.push(fixture);
     const adminDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pod-montage-admin-'));
-    const service = createPromptService({ builtinDir: path.resolve('prompts'), adminDir, conceptLibraryDir: fixture.dir });
+    const service = createPromptService({ builtinDir: path.resolve('prompts'), adminDir, conceptLibraryDir: fixture.dir, conceptHistory: () => history });
     service.setConceptMultiShotShare(100);
     const args = { templateId: CONCEPT_TEMPLATE_ID, variables, categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true } as const;
     return { fixture, service, args };
@@ -57,6 +57,18 @@ describe('montage service', () => {
     const { service, args } = setup();
     const preview = service.render({ ...args, concept: { seed: 42 } });
     expect(service.render({ ...args, concept: { plan: preview.concept!.plan } }).text).toBe(preview.text);
+  });
+
+  it('keeps a supplied preview unchanged when newly reserved jobs alter the next draw', () => {
+    const history: CreativePlan[] = [];
+    const { service, args } = setup(history);
+    const preview = service.render({ ...args, concept: { seed: 42 } });
+    const plan = preview.concept!.plan;
+    history.unshift(plan);
+    const next = service.render({ ...args, concept: { seed: 42 } });
+    expect(next.concept!.plan).not.toEqual(plan);
+    expect(service.render({ ...args, concept: { plan } }).text).toBe(preview.text);
+    expect(history).toHaveLength(1);
   });
 
   it('a supplied plan whose clip mode is not in its recipe slot fails montage_valid', () => {

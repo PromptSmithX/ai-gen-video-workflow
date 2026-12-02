@@ -159,6 +159,16 @@ export const MIGRATIONS: Migration[] = [
     name: 'jobs_segment_clips',
     up(db: DatabaseSync): void { db.exec('ALTER TABLE jobs ADD COLUMN segment_clips_json TEXT;'); },
   },
+  {
+    version: 6,
+    name: 'jobs_output_missing_recovery',
+    up(db: DatabaseSync): void {
+      db.exec(`
+        ALTER TABLE jobs ADD COLUMN output_missing_recovery INTEGER NOT NULL DEFAULT 0 CHECK(output_missing_recovery IN (0, 1));
+        ALTER TABLE jobs ADD COLUMN retry_not_before TEXT;
+      `);
+    },
+  },
 ];
 
 /**

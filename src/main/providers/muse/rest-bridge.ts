@@ -673,13 +673,13 @@ export class RestBridgeMuseProvider implements MuseProvider {
       if (assetId) {
         jobResult.providerAssetId = assetId;
       } else if (data.kind === 'chat') {
-        // Muse answered the chat turn without producing a video (text only). Terminal, never resent.
+        // Confirmed terminal reply without video; the orchestrator owns the bounded recovery policy.
         // Muse's answer text (result.text) is deliberately not read or logged.
         state = 'failed';
         jobResult.state = state;
         jobResult.errorCode = 'OUTPUT_MISSING';
         jobResult.safeMessage =
-          'Muse replied but did not create a video. Check the conversation in Muse4AI; nothing was resent.';
+          'Muse replied but did not create a video. Check the conversation in Muse4AI for details.';
       }
     }
 
