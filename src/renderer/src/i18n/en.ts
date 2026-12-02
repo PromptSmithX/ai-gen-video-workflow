@@ -189,6 +189,13 @@ export const en = {
       clipB: 'Clip 2/2 — inside page',
     },
     montage: { clip: 'Clip {current}/{total}', clipPrompt: 'Clip {number}: {chars} / {max}' },
+    recovery: {
+      status: 'Retrying',
+      clip: 'Retrying clip {current}/{total} · retry {retry}/{max}',
+      explanation: 'Muse replied without a video. Completed clips are saved.',
+      waiting: 'Trying again in {seconds}s.',
+      generating: 'Generating in a new Muse chat.',
+    },
     confirmRetry: {
       title: 'Confirm Retry',
       message: 'I understand this will submit again.',

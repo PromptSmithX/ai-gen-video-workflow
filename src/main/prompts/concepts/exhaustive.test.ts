@@ -283,13 +283,13 @@ describe('concepts exhaustive test', () => {
       expect(res.quality.passed).toBe(true);
       expect(res.chars).toBeLessThanOrEqual(32000);
 
+      const afterRights = stripRights(res.text);
       // The rights block leads every prompt, so held-review now reads: rights, then the company Master. The Master
       // itself is still verbatim when the script has no presetPatches, otherwise verbatim up to the first patched
       // line with every patch applied after it. Every expected string is read from the company Master and
       // library.json at runtime, so no proprietary text is hard-coded in this repo.
       if (mode.id === 'held-review') {
         const master = service.getTemplate('tshirt-review').body.trim();
-        const afterRights = stripRights(res.text);
         const patches = mode.scripts.find((s) => s.id === plan.scriptId)?.presetPatches ?? [];
         if (patches.length === 0) {
           expect(afterRights.startsWith(master)).toBe(true);
@@ -359,6 +359,7 @@ describe('concepts exhaustive test', () => {
         supportsAspectRatio: false,
         concept: { plan },
       });
+      expect(res.errors).toEqual([]);
       expect(res.text.startsWith(rights!)).toBe(true);
       longest = Math.max(longest, res.chars);
     }

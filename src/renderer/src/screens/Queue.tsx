@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { JobView, JobNextAction } from '@shared/ipc';
 import { ACTIVE_JOB_STATES } from '@shared/job-state';
 import { CALENDAR_TWO_CLIP_TEMPLATE_ID } from '@shared/prompt';
+import { OUTPUT_MISSING_MAX_ATTEMPTS } from '@shared/output-missing-recovery';
 import { getApi } from '../api';
 import { en } from '../i18n/en';
 import { Modal } from '../components/Modal';
@@ -227,6 +228,14 @@ export function Queue({ highlightJobId }: QueueProps): React.JSX.Element {
                 const isActive = ACTIVE_JOB_STATES.includes(job.state);
                 const isPending = pendingJobIds.has(job.id);
                 const elapsedMs = now - new Date(job.createdAt).getTime();
+                const isRecovering = job.outputMissingRecovery && ['QUEUED', 'SUBMITTING', 'RUNNING'].includes(job.state);
+                const clipTotal = job.creativePlan?.montage?.clips.length ?? (job.promptTemplateId === CALENDAR_TWO_CLIP_TEMPLATE_ID ? 2 : 1);
+                const retryLabel = en.queue.recovery.clip
+                  .replace('{current}', String(job.segment + 1))
+                  .replace('{total}', String(clipTotal))
+                  .replace('{retry}', String(Math.max(1, job.attempt - 1)))
+                  .replace('{max}', String(OUTPUT_MISSING_MAX_ATTEMPTS - 1));
+                const waitSeconds = job.retryNotBefore ? Math.max(0, Math.ceil((Date.parse(job.retryNotBefore) - now) / 1000)) : 0;
 
                 return (
                   <tr key={job.id} className={isHighlighted ? 'highlighted' : ''}>
@@ -282,14 +291,23 @@ export function Queue({ highlightJobId }: QueueProps): React.JSX.Element {
                                 : 'badge-status-neutral'
                         }`}
                       >
-                        {stateLabel}
+                        {isRecovering ? en.queue.recovery.status : stateLabel}
                       </span>
-                      {job.promptTemplateId === CALENDAR_TWO_CLIP_TEMPLATE_ID && isActive && (
+                      {isRecovering && (
+                        <div role="status" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                          <div>{retryLabel}</div>
+                          <div>{en.queue.recovery.explanation}</div>
+                          <div>{job.state === 'QUEUED'
+                            ? en.queue.recovery.waiting.replace('{seconds}', String(waitSeconds))
+                            : en.queue.recovery.generating}</div>
+                        </div>
+                      )}
+                      {job.promptTemplateId === CALENDAR_TWO_CLIP_TEMPLATE_ID && isActive && !isRecovering && (
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {job.segment >= 1 ? en.queue.twoClip.clipB : en.queue.twoClip.clipA}
                         </div>
                       )}
-                      {job.creativePlan?.montage && isActive && (
+                      {job.creativePlan?.montage && isActive && !isRecovering && (
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {en.queue.montage.clip.replace('{current}', String(job.segment + 1)).replace('{total}', String(job.creativePlan.montage.clips.length))}
                         </div>

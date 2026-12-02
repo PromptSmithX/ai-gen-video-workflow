@@ -148,6 +148,7 @@ describe("Montage Job Orchestrator E2E", () => {
       media?: MediaLibrary;
       prompts?: PromptService;
       stitcher?: VideoStitcher;
+      outputMissingRetryDelayMs?: number;
     } = {},
   ): Stack {
     const db = opts.db ?? openDatabase(path.join(root, "test.db"));
@@ -206,6 +207,7 @@ describe("Montage Job Orchestrator E2E", () => {
         },
       },
       stitcher: opts.stitcher,
+      outputMissingRetryDelayMs: opts.outputMissingRetryDelayMs ?? 0,
     });
     const result: Stack = {
       db,
@@ -290,6 +292,67 @@ describe("Montage Job Orchestrator E2E", () => {
   function jobBody(request: RecordedRequest): JobSubmitBody {
     return request.jsonBody as JobSubmitBody;
   }
+
+  it('retries only the missing clip, resets the budget for the next clip, and stitches the preserved files', async () => {
+    const calls: StitchCall[] = [];
+    const s = stack({ stitcher: stitcher(calls) });
+    const r = render(s, 'M-RECOVERY');
+    let firstClipBytes: Buffer | undefined;
+    let firstClipHash: string | undefined;
+    s.orchestrator.on('job:updated', (view: JobView) => {
+      const job = view.job;
+      if (job.state !== 'QUEUED') return;
+      if (job.segment === 1 && job.attempt === 0) {
+        firstClipBytes = fs.readFileSync(s.media.resolve(job.segmentClips[0]!.path));
+        firstClipHash = job.segmentClips[0]!.sha256;
+        expect(job.outputMissingRecovery).toBe(false);
+        server.setBehavior('chat_no_video');
+      } else if (job.segment === 1 && job.attempt === 2) {
+        expect(job.segmentClips[0]!.sha256).toBe(firstClipHash);
+        server.setBehavior('healthy');
+      } else if (job.segment === 2 && job.attempt === 0) {
+        expect(job.outputMissingRecovery).toBe(false);
+        expect(job.retryNotBefore).toBeNull();
+        server.setBehavior('chat_no_video');
+      } else if (job.segment === 2 && job.attempt === 4) server.setBehavior('healthy');
+    });
+    const v = await create(s, 'M-RECOVERY', 'k', r.concept!.plan);
+    const done = await waitForJobState(s.db, v.job.id, 'SUCCEEDED');
+    expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(['k','k.b','k.b.a2','k.c','k.c.a2','k.c.a3','k.c.a4']);
+    const parts = splitMontagePrompt(r.text, 3)!;
+    expect(posts().map((request) => jobBody(request).prompt)).toEqual([parts[0],parts[1],parts[1],parts[2],parts[2],parts[2],parts[2]]);
+    expect(posts().every((request) => !('conversation_id' in (request.jsonBody as object)))).toBe(true);
+    expect(done.creativePlan).toEqual(r.concept!.plan);
+    expect(done.segmentClips[0]!.sha256).toBe(firstClipHash);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.bytes[0]).toEqual(firstClipBytes);
+    expect(calls[0]!.inputs).toHaveLength(3);
+  });
+
+  it('a restart while retrying clip 2 keeps clip 1 and its reserved attempt', async () => {
+    const calls: StitchCall[] = [];
+    const first = stack({ stitcher: stitcher(calls), outputMissingRetryDelayMs: 5000 });
+    first.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.state === 'QUEUED' && view.job.segment === 1) {
+        if (view.job.outputMissingRecovery) first.orchestrator.stop();
+        else server.setBehavior('chat_no_video');
+      }
+    });
+    const v = await create(first, 'M-RECOVER-RESTART', 'k', render(first, 'M-RECOVER-RESTART').concept!.plan);
+    const started = Date.now();
+    while (!first.db.jobs.getById(v.job.id)?.outputMissingRecovery && Date.now() - started < 5000) await new Promise((resolve) => setTimeout(resolve, 25));
+    const waiting = first.db.jobs.getById(v.job.id)!;
+    expect(waiting).toMatchObject({ state: 'QUEUED', segment: 1, attempt: 2, outputMissingRecovery: true });
+    const saved = waiting.segmentClips[0]!;
+    first.db.jobs.update(v.job.id, { retryNotBefore: new Date().toISOString() });
+    server.setBehavior('healthy');
+    const second = stack({ db: first.db, media: first.media, prompts: first.prompts, stitcher: stitcher(calls) });
+    await second.orchestrator.recover();
+    const done = await waitForJobState(second.db, v.job.id, 'SUCCEEDED');
+    expect(done.segmentClips[0]).toEqual(saved);
+    expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(['k','k.b','k.b.a2','k.c']);
+    expect(calls).toHaveLength(1);
+  });
 
   it("montage job: three submits with keys k, k.b, k.c, the same mockup each time and its own clip prompt; one stitch with the plan windows", async () => {
     const s = stack();

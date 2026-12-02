@@ -15,6 +15,13 @@ _Specification date: 2026-11-23. Implemented in `src/main/providers/muse`._
 > - **Default submit mode is chat** (`MUSE_SUBMIT_MODE=chat`): body `{kind:"chat", prompt (≤ 32000), attachments:[reference_id],
 >   account:"auto"}`. A chat job that succeeds without a video output maps to `failed` / `OUTPUT_MISSING`.
 
+**2026-12-02 — bounded no-video recovery.** The orchestrator retries a confirmed `OUTPUT_MISSING` reply in a fresh
+chat after five seconds, up to four total generation attempts per clip. Each attempt uses its own idempotency key
+and the same saved prompt/image; it never continues the failed conversation. Earlier successful clips remain saved.
+Quota, explicit content refusal, ambiguous submissions and download/stitch errors do not trigger this recovery.
+The persisted attempt, recovery marker and retry deadline survive restart. Exhaustion ends `FAILED_PROVIDER` with
+Regenerate available; existing failed jobs are not restarted automatically during migration/startup.
+
 ## 1. Overview and Boundary
 
 Per **ADR-001** and Brief §3.3, all Muse-specific knowledge is strictly isolated behind the `MuseProvider` interface (`src/shared/provider.ts`). The application UI and orchestrator communicate exclusively with this interface and have no awareness of network endpoints, HTTP status codes, or bridge payloads.

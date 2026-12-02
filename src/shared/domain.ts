@@ -96,8 +96,12 @@ export interface Job {
   state: JobState;
   /** Stable UUID; Idempotency-Key for the provider. Unique. */
   idempotencyKey: string;
-  /** Manual retry counter (PROVIDER_ERROR allows one manual retry). */
+  /** Generation attempt for the current clip; 0 before its initial submission. */
   attempt: number;
+  /** This clip is being retried after a confirmed text-only/no-video reply. */
+  outputMissingRecovery: boolean;
+  /** Persisted earliest submission time for a reserved recovery attempt. */
+  retryNotBefore: string | null;
   /** Job this one was regenerated from (new job + new key after explicit confirm). */
   regeneratedFromJobId: string | null;
   reviewStatus: ReviewStatus;

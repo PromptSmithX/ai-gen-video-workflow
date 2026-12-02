@@ -8,6 +8,14 @@ import {
   type JobState,
 } from '@shared/job-state';
 import type { ProviderCapabilities } from '@shared/provider';
+import { OUTPUT_MISSING_MAX_ATTEMPTS } from '@shared/output-missing-recovery';
+
+export function canRetryJob(job: Pick<Job, 'state' | 'attempt'> & Partial<Pick<Job, 'errorCode' | 'outputMissingRecovery'>>): boolean {
+  const recovery = job.errorCode === 'OUTPUT_MISSING' || job.outputMissingRecovery;
+  if (recovery && job.attempt >= OUTPUT_MISSING_MAX_ATTEMPTS) return false;
+  return job.state === 'FAILED_RETRYABLE' ||
+    (job.state === 'FAILED_PROVIDER' && job.attempt < (job.errorCode === 'OUTPUT_MISSING' ? OUTPUT_MISSING_MAX_ATTEMPTS : 2));
+}
 
 /**
  * Asserts that a state transition is allowed; throws PodError('INVALID_STATE') if not.
@@ -35,23 +43,23 @@ export function isActive(state: JobState): boolean {
 /**
  * Determines available next actions for a job according to rules:
  * - FAILED_RETRYABLE -> retry
- * - FAILED_PROVIDER -> retry only if job.attempt < 2, plus regenerate
+ * - FAILED_PROVIDER -> up to four attempts for OUTPUT_MISSING; one manual retry for other provider errors
  * - AMBIGUOUS -> check_ambiguous
  * - DOWNLOAD_FAILED -> retry_download
  * - SUCCEEDED / FAILED_REFUSED / FAILED_QUOTA / CANCELLED -> regenerate
- * - QUEUED / RUNNING -> cancel only if capabilities?.canCancel; else none
+ * - QUEUED recovery wait -> local cancel; otherwise QUEUED / RUNNING require provider cancellation
  * - else -> none
  */
 export function nextActionsFor(
-  job: Pick<Job, 'state' | 'attempt'>,
+  job: Pick<Job, 'state' | 'attempt'> & Partial<Pick<Job, 'errorCode' | 'outputMissingRecovery' | 'retryNotBefore'>>,
   capabilities?: ProviderCapabilities | null,
 ): JobNextAction[] {
   switch (job.state) {
     case 'FAILED_RETRYABLE':
-      return ['retry'];
+      return canRetryJob(job) ? ['retry'] : ['regenerate'];
 
     case 'FAILED_PROVIDER':
-      if (job.attempt < 2) {
+      if (canRetryJob(job)) {
         return ['retry', 'regenerate'];
       }
       return ['regenerate'];
@@ -69,6 +77,8 @@ export function nextActionsFor(
       return ['regenerate'];
 
     case 'QUEUED':
+      if (job.outputMissingRecovery && job.retryNotBefore) return ['cancel'];
+      return capabilities?.canCancel ? ['cancel'] : ['none'];
     case 'RUNNING':
       if (capabilities?.canCancel) {
         return ['cancel'];

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CreativePlanSchema } from '@shared/concepts';
+import { CreativePlanSchema, type CreativePlan } from '@shared/concepts';
 import { loadConceptLibrary } from './library';
 import { planConcept } from './planner';
 import { makeMontageFixtureLibrary } from '../../../../test/helpers/montage-fixture';
+import { montageHistoryKey } from './montage-history';
 
 describe('montage planner', () => {
   const fixtures: Array<{ cleanup(): void }> = [];
@@ -123,5 +124,56 @@ describe('montage planner', () => {
         expect(CreativePlanSchema.safeParse(plan).success).toBe(true);
       }
     }
+  });
+
+  it('never picks a mode that leaves a later slot without a distinct assignment', () => {
+    const lib = setup({ recipes: [{ id: 'constrained', label: 'Constrained', weight: 1, clips: [
+      { modes: ['flat-lay', 'hanger'] }, { modes: ['flat-lay'] }, { modes: ['detail-tour'] },
+    ] }] });
+    for (let seed = 0; seed < 200; seed++) {
+      const result = planConcept(lib, input(seed));
+      expect('error' in result).toBe(false);
+      if ('error' in result) continue;
+      expect(result.montage?.clips.map((clip) => clip.modeId)).toEqual(['hanger', 'flat-lay', 'detail-tour']);
+    }
+  });
+
+  it('rejects impossible assignments even when the combined mode set is large enough', () => {
+    const lib = setup({ recipes: [{ id: 'impossible', label: 'Impossible', weight: 1, clips: [
+      { modes: ['flat-lay'] }, { modes: ['flat-lay'] }, { modes: ['hanger', 'detail-tour'] },
+    ] }] });
+    expect(planConcept(lib, input(7))).toEqual(planConcept(lib, input(7, { multiShotShare: 0 })));
+  });
+
+  it('avoids the last six complete stories in a sequential 300-job simulation', () => {
+    const lib = setup();
+    const history: CreativePlan[] = [];
+    for (let seed = 0; seed < 300; seed++) {
+      const result = planConcept(lib, input(seed, { history }));
+      expect('error' in result).toBe(false);
+      if ('error' in result) continue;
+      expect(result.montage).toBeDefined();
+      expect(history.slice(0, 6).map(montageHistoryKey)).not.toContain(montageHistoryKey(result));
+      expect(planConcept(lib, input(seed, { history }))).toEqual(result);
+      history.unshift(result);
+      history.splice(6);
+    }
+  });
+
+  it('still returns a valid montage when recent history exhausts all choices', () => {
+    const lib = setup({ recipes: [{ id: 'only', label: 'Only', weight: 1, clips: [
+      { modes: ['flat-lay'] }, { modes: ['hanger'] }, { modes: ['detail-tour'] },
+    ] }] });
+    for (const mode of lib.manifest.modes) {
+      mode.scripts = mode.scripts.filter((script) => script.shotStructure === 'single').slice(0, 1);
+      mode.scenes = mode.scenes.slice(0, 1);
+    }
+    const previous = planConcept(lib, input(1));
+    if ('error' in previous) throw new Error(previous.error);
+    const result = planConcept(lib, input(2, { history: Array(6).fill(previous) }));
+    if ('error' in result) throw new Error(result.error);
+    expect(result.montage).toBeDefined();
+    expect(montageHistoryKey(result)).toBe(montageHistoryKey(previous));
+    expect(CreativePlanSchema.safeParse(result).success).toBe(true);
   });
 });

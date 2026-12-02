@@ -23,7 +23,8 @@ import type {
   StoredFile,
 } from '@shared/services';
 import { newId, nowIso } from '../domain/ids';
-import { isTerminal, nextActionsFor } from '../domain/job-machine';
+import { canRetryJob, isTerminal, nextActionsFor } from '../domain/job-machine';
+import { OUTPUT_MISSING_MAX_ATTEMPTS, OUTPUT_MISSING_RETRY_DELAY_MS } from '@shared/output-missing-recovery';
 import { hashFile } from '../infra/media/hash';
 import { buildReferenceBoard, type ReferenceBoardRenderer } from '../infra/media/reference-board';
 import { createUnavailableStitcher, type VideoStitcher } from '../infra/media/stitch';
@@ -55,6 +56,8 @@ export interface OrchestratorDeps {
   stitcher?: VideoStitcher;
   /** Max concurrent active generations. Defaults to 1. */
   maxConcurrent?: number;
+  /** Test seam; production uses the persisted five-second recovery delay. */
+  outputMissingRetryDelayMs?: number;
 }
 
 const DEFAULT_CAPABILITIES: ProviderCapabilities = {
@@ -124,6 +127,7 @@ export class JobOrchestrator extends EventEmitter {
   private readonly boardRenderer: ReferenceBoardRenderer | undefined;
   private readonly stitcher: VideoStitcher;
   private readonly maxConcurrent: number;
+  private readonly outputMissingRetryDelayMs: number;
 
   private isProcessing = false;
   private hasPendingWork = false;
@@ -146,6 +150,7 @@ export class JobOrchestrator extends EventEmitter {
     this.boardRenderer = deps.boardRenderer;
     this.stitcher = deps.stitcher ?? createUnavailableStitcher();
     this.maxConcurrent = deps.maxConcurrent ?? 1;
+    this.outputMissingRetryDelayMs = deps.outputMissingRetryDelayMs ?? OUTPUT_MISSING_RETRY_DELAY_MS;
   }
 
   setProvider(provider: MuseProvider): void {
@@ -510,19 +515,19 @@ export class JobOrchestrator extends EventEmitter {
       throw new PodError('NOT_FOUND', 'Job not found');
     }
 
-    const canRetry =
-      job.state === 'FAILED_RETRYABLE' ||
-      (job.state === 'FAILED_PROVIDER' && job.attempt < 2);
-
-    if (!canRetry) {
+    if (!canRetryJob(job)) {
       throw new PodError('INVALID_STATE', `Job in state ${job.state} (attempt ${job.attempt}) cannot be retried`);
     }
 
-    const updated = this.db.jobs.transition(job.id, 'QUEUED', {
-      attempt: job.attempt + 1,
-      errorCode: null,
-      safeErrorMessage: null,
-    });
+    const updated = job.errorCode === 'OUTPUT_MISSING'
+      ? this.reserveOutputMissingRetry(job)
+      : this.db.jobs.transition(job.id, 'QUEUED', {
+          attempt: job.attempt + 1,
+          errorCode: null,
+          safeErrorMessage: null,
+          outputMissingRecovery: false,
+          retryNotBefore: null,
+        });
 
     this.logger.info('job_retried', {
       jobId: updated.id,
@@ -743,8 +748,8 @@ export class JobOrchestrator extends EventEmitter {
       throw new PodError('INVALID_STATE', `Cannot cancel job in state ${job.state}`);
     }
 
-    const caps = await this.getCapabilities();
-    if (!caps.canCancel) {
+    const localRecoveryWait = job.state === 'QUEUED' && job.outputMissingRecovery && job.retryNotBefore !== null;
+    if (!localRecoveryWait && !(await this.getCapabilities()).canCancel) {
       throw new PodError('INVALID_STATE', 'Cancellation is not supported by the provider');
     }
 
@@ -761,7 +766,7 @@ export class JobOrchestrator extends EventEmitter {
       }
     }
 
-    const updated = this.db.jobs.transition(job.id, 'CANCELLED');
+    const updated = this.db.jobs.transition(job.id, 'CANCELLED', { retryNotBefore: null, outputMissingRecovery: false });
     this.abortSleep();
     this.logger.info('job_cancelled', {
       jobId: updated.id,
@@ -891,7 +896,8 @@ export class JobOrchestrator extends EventEmitter {
         }
 
         // 4. Submit oldest QUEUED job (single flight: at most 1 generation)
-        const queuedJob = activeJobs.find((j) => j.state === 'QUEUED');
+        const queued = activeJobs.filter((j) => j.state === 'QUEUED');
+        const queuedJob = queued.find((j) => !j.retryNotBefore || Date.parse(j.retryNotBefore) <= Date.now());
         if (queuedJob) {
           try {
             await this.handleSubmit(queuedJob);
@@ -920,6 +926,12 @@ export class JobOrchestrator extends EventEmitter {
             }
             await this.sleep(100);
           }
+          continue;
+        }
+
+        if (queued.length > 0) {
+          const next = Math.min(...queued.map((j) => Date.parse(j.retryNotBefore!)));
+          await this.sleep(Math.max(1, next - Date.now()));
           continue;
         }
 
@@ -1137,11 +1149,58 @@ export class JobOrchestrator extends EventEmitter {
     }
 
     try {
+      // Preparation is asynchronous: Cancel/Stop must win before a request is reserved or sent.
+      const current = this.db.jobs.getById(job.id);
+      if (this.stopped || current?.state !== 'QUEUED' || current.attempt !== job.attempt) return;
       await this.submitPrepared(job, upload, promptToSend);
     } finally {
       upload.cleanup();
       removeQuietly(boardPath);
     }
+  }
+
+  /** A new attempt is reserved durably before it can reach the provider. */
+  private reserveOutputMissingRetry(job: Job): Job {
+    return this.db.jobs.transition(job.id, 'QUEUED', {
+      attempt: Math.max(1, job.attempt) + 1,
+      outputMissingRecovery: true,
+      retryNotBefore: new Date(Date.now() + this.outputMissingRetryDelayMs).toISOString(),
+      providerJobId: null,
+      providerReferenceId: null,
+      providerAssetId: null,
+      submitIntentAt: null,
+      acceptedAt: null,
+      completedAt: null,
+      errorCode: null,
+      safeErrorMessage: null,
+    });
+  }
+
+  /** Called only for a confirmed terminal provider reply, never for a transport exception. */
+  private async recoverOutputMissing(job: Job, result: ProviderJob): Promise<void> {
+    const current = this.db.jobs.getById(job.id);
+    if (!current || (current.state !== 'SUBMITTING' && current.state !== 'RUNNING')) return;
+    const exhausted = current.attempt >= OUTPUT_MISSING_MAX_ATTEMPTS;
+    const updated = this.db.transaction(() => {
+      const failed = this.db.jobs.transition(current.id, 'FAILED_PROVIDER', {
+        providerJobId: result.providerJobId || current.providerJobId,
+        providerReferenceId: result.providerReferenceId ?? current.providerReferenceId,
+        providerAssetId: null,
+        retryNotBefore: null,
+        errorCode: 'OUTPUT_MISSING',
+        safeErrorMessage: exhausted
+          ? `Muse did not create a video after ${current.attempt} attempts. Completed clips were kept.`
+          : SAFE_ERROR_MESSAGES.OUTPUT_MISSING,
+      });
+      return exhausted ? failed : this.reserveOutputMissingRetry(failed);
+    });
+    this.pollAttempt = 0;
+    this.jobProgress.delete(job.id);
+    this.logger.info(exhausted ? 'job_output_missing_exhausted' : 'job_output_missing_retry_scheduled', {
+      jobId: job.id, sku: job.skuSnapshot, segment: job.segment, attempt: updated.attempt,
+      failedProviderJobId: result.providerJobId || current.providerJobId,
+    });
+    await this.emitJobUpdated(updated.id);
   }
 
   private async submitPrepared(job: Job, upload: PreparedUploadImage, promptText: string): Promise<void> {
@@ -1150,6 +1209,7 @@ export class JobOrchestrator extends EventEmitter {
     const updated = this.db.jobs.transition(job.id, 'SUBMITTING', {
       submitIntentAt: now,
       attempt: job.attempt === 0 ? 1 : job.attempt,
+      retryNotBefore: null,
     });
     this.logger.info('job_submitting', {
       jobId: updated.id,
@@ -1182,6 +1242,10 @@ export class JobOrchestrator extends EventEmitter {
         });
       } else if (res.state === 'failed') {
         const code = res.errorCode ?? 'PROVIDER_ERROR';
+        if (code === 'OUTPUT_MISSING') {
+          await this.recoverOutputMissing(updated, res);
+          return;
+        }
         if (code === 'QUOTA_LIMITED') {
           this.db.jobs.transition(updated.id, 'FAILED_QUOTA', {
             providerJobId: res.providerJobId || null,
@@ -1305,6 +1369,10 @@ export class JobOrchestrator extends EventEmitter {
         await this.emitJobUpdated(job.id);
       } else if (providerJob.state === 'failed') {
         const code = providerJob.errorCode ?? 'PROVIDER_ERROR';
+        if (code === 'OUTPUT_MISSING') {
+          await this.recoverOutputMissing(job, providerJob);
+          return;
+        }
         if (code === 'QUOTA_LIMITED') {
           this.db.jobs.transition(job.id, 'FAILED_QUOTA', {
             errorCode: 'QUOTA_LIMITED',
@@ -1407,6 +1475,8 @@ export class JobOrchestrator extends EventEmitter {
         errorCode: null,
         safeErrorMessage: null,
         attempt: 0,
+        outputMissingRecovery: false,
+        retryNotBefore: null,
       });
       this.logger.info('two_clip_segment_a_saved', { jobId: job.id, sku: job.skuSnapshot });
     } catch {
@@ -1441,6 +1511,8 @@ export class JobOrchestrator extends EventEmitter {
         errorCode: null,
         safeErrorMessage: null,
         attempt: 0,
+        outputMissingRecovery: false,
+        retryNotBefore: null,
       });
       this.logger.info('montage_clip_saved', { jobId: job.id, sku: job.skuSnapshot, clip: job.segment + 1, clips: count });
     } catch {

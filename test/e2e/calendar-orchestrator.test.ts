@@ -196,6 +196,7 @@ describe('Calendar Job Orchestrator E2E', () => {
       compositor,
       boardRenderer: opts?.boardRenderer,
       stitcher: opts?.stitcher,
+      outputMissingRetryDelayMs: 0,
     });
 
     const stageImage = async (name: string, width = 100, height = 100, tag = 0) => {
@@ -558,6 +559,41 @@ describe('Calendar Job Orchestrator E2E', () => {
     expect(fs.existsSync(stack.media.resolve(job.segmentAPath!))).toBe(true);
     const videos = stack.db.assets.listByJob(job.id).filter((a) => a.role === 'generated_video');
     expect(videos).toHaveLength(1);
+    stack.db.close();
+  });
+
+  it('Two-clip template: retries only the inside clip with the same artwork and preserves the front clip', async () => {
+    const joined: Buffer[] = [];
+    let savedCover: Buffer | undefined;
+    const stack = createTestStack({ stitcher: {
+      stitch: async ({ firstPath, outputPath }) => {
+        joined.push(fs.readFileSync(firstPath));
+        fs.writeFileSync(outputPath, createMinimalValidMp4());
+      },
+      stitchClips: async () => { throw new Error('unused'); },
+    } });
+    stack.orchestrator.on('job:updated', (view) => {
+      if (view.job.state !== 'QUEUED' || view.job.segment !== 1) return;
+      if (view.job.attempt === 0) {
+        savedCover = fs.readFileSync(stack.media.resolve(view.job.segmentAPath!));
+        server.setBehavior('chat_no_video');
+      } else if (view.job.attempt === 3) server.setBehavior('healthy');
+    });
+    const cover = await stack.stageImage('retry-cover.png', 100, 100, 123);
+    const artwork = await stack.stageImage('retry-inside.png', 120, 120, 234);
+    const artworkBytes = fs.readFileSync(artwork.absPath);
+    const view = await stack.orchestrator.createJob({
+      clientRequestId: 'calendar-recovery', sourceToken: cover.token, interiorArtworkToken: artwork.token,
+      templateId: CALENDAR_TWO_CLIP_TEMPLATE_ID, templateVersion: 'v1', sku: 'CAL-RECOVERY', categoryId: 'desk-calendar',
+    }, 'employee-1');
+    await waitForJobState(stack.db, view.job.id, 'SUCCEEDED', 10000);
+    stack.orchestrator.stop();
+    const posts = server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs');
+    expect(posts.map((r) => r.headers['idempotency-key'])).toEqual(['calendar-recovery','calendar-recovery.b','calendar-recovery.b.a2','calendar-recovery.b.a3']);
+    expect(posts.slice(1).every((r) => (r.jsonBody as { prompt: string }).prompt === (posts[1]!.jsonBody as { prompt: string }).prompt)).toBe(true);
+    const uploads = server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/references');
+    expect(uploads.slice(1).every((r) => r.rawBody.equals(artworkBytes))).toBe(true);
+    expect(joined).toEqual([savedCover]);
     stack.db.close();
   });
 

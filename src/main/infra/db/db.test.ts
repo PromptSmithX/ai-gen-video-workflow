@@ -25,6 +25,35 @@ describe('Database and Repositories', () => {
     }
   });
 
+  it('upgrades v5 jobs without retrying old failures and persists recovery metadata on reopen', () => {
+    const dbPath = path.join(tmpDir, 'v5-recovery.db');
+    const raw = new DatabaseSync(dbPath);
+    raw.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)');
+    for (const migration of MIGRATIONS.slice(0, 5)) {
+      migration.up(raw);
+      raw.prepare('INSERT INTO schema_migrations VALUES (?,?,?)').run(migration.version, migration.name, '2026-12-02T00:00:00Z');
+    }
+    raw.exec(`
+      INSERT INTO products VALUES ('p-old','OLD-SKU','t-shirt',NULL,'2026-12-02','2026-12-02');
+      INSERT INTO jobs (id,product_id,sku_snapshot,employee_id,provider,source_asset_id,
+        prompt_template_id,prompt_template_version,prompt_sha256,prompt_overridden,state,idempotency_key,
+        attempt,review_status,error_code,created_at,updated_at)
+      VALUES ('old-job','p-old','OLD-SKU','emp','muse','source','product-review','v2','frozen-hash',0,
+        'FAILED_PROVIDER','old-key',1,'pending','OUTPUT_MISSING','2026-12-02','2026-12-02');
+    `);
+    raw.close();
+    const upgraded = openDatabase(dbPath);
+    expect(upgraded.jobs.getById('old-job')).toMatchObject({ state: 'FAILED_PROVIDER', attempt: 1, outputMissingRecovery: false, retryNotBefore: null, promptSha256: 'frozen-hash' });
+    const deadline = '2026-12-02T12:00:05.000Z';
+    upgraded.jobs.transition('old-job', 'QUEUED', { outputMissingRecovery: true, retryNotBefore: deadline, attempt: 2 });
+    upgraded.close();
+    const reopened = openDatabase(dbPath);
+    expect(reopened.jobs.getById('old-job')).toMatchObject({ state: 'QUEUED', attempt: 2, outputMissingRecovery: true, retryNotBefore: deadline, promptSha256: 'frozen-hash' });
+    reopened.jobs.update('old-job', { outputMissingRecovery: false, retryNotBefore: null });
+    expect(reopened.jobs.getById('old-job')).toMatchObject({ outputMissingRecovery: false, retryNotBefore: null });
+    reopened.close();
+  });
+
   describe('Migrations', () => {
     it('applies migrations to fresh db, records version, and is idempotent on re-open', () => {
       const dbPath = path.join(tmpDir, 'test.db');
@@ -36,7 +65,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows).toHaveLength(5);
+      expect(rows).toHaveLength(6);
       expect(rows[0]?.version).toBe(1);
       expect(rows[0]?.name).toBe('initial_schema');
       expect(rows[1]?.version).toBe(2);
@@ -55,7 +84,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows2).toHaveLength(5);
+      expect(rows2).toHaveLength(6);
       expect(rows2[0]?.version).toBe(1);
       expect(rows2[1]?.version).toBe(2);
       expect(rows2[2]?.version).toBe(3);
@@ -212,7 +241,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(migRows).toHaveLength(5);
+      expect(migRows).toHaveLength(6);
       expect(migRows[1]?.version).toBe(2);
       expect(migRows[1]?.name).toBe('assets_interior_artwork_role');
 
@@ -742,6 +771,56 @@ describe('Database and Repositories', () => {
       const listAfterCorrupt = db.jobs.listRecentCreativePlans('tshirt-concepts', 10);
       expect(listAfterCorrupt).toHaveLength(1);
       expect(listAfterCorrupt[0]).toEqual(plan2);
+    });
+
+    it('reserves queued and generated plans across SKUs, skips failures and bad JSON before limiting, and survives reopening', () => {
+      const dbPath = path.join(tmpDir, 'creative-history.db');
+      const historyDb = openDatabase(dbPath);
+      try {
+        const included = ['QUEUED', 'SUBMITTING', 'RUNNING', 'DOWNLOADING', 'AMBIGUOUS', 'SUCCEEDED', 'DOWNLOAD_FAILED'] as const;
+        const excluded = ['CANCELLED', 'FAILED_RETRYABLE', 'FAILED_REFUSED', 'FAILED_QUOTA', 'FAILED_PROVIDER'] as const;
+        let seed = 0;
+        for (const state of [...included, ...excluded]) {
+          seed++;
+          const sku = `HISTORY-${seed}`;
+          const product = historyDb.products.upsertBySku({ sku, category: 't-shirt', productName: null });
+          historyDb.jobs.insert(makeJobInput({
+            productId: product.id, skuSnapshot: sku, state, promptTemplateId: 'tshirt-concepts',
+            creativePlan: { libraryId: 'tshirt-concepts', libraryVersion: 'old-library', seed,
+              modeId: 'held-review', scriptId: 'classic', sceneId: 'bedroom', castId: 'woman',
+              lightingId: null, moodId: null, shotStructure: 'single', forcedMode: false },
+          }));
+        }
+        const first = historyDb.jobs.list({})[0]!;
+        const broken = historyDb.jobs.insert(makeJobInput({
+          productId: first.productId, promptTemplateId: 'tshirt-concepts', creativePlan: first.creativePlan,
+        }));
+        const invalidShape = historyDb.jobs.insert(makeJobInput({
+          productId: first.productId, promptTemplateId: 'tshirt-concepts', creativePlan: first.creativePlan,
+        }));
+        const raw = new DatabaseSync(dbPath);
+        try {
+          // Equal timestamps also verify stable newest-first ordering by rowid.
+          raw.prepare('UPDATE jobs SET created_at = ?').run('2026-12-02T00:00:00.000Z');
+          raw.prepare('UPDATE jobs SET creative_plan_json = ? WHERE id = ?').run('INVALID_JSON{', broken.id);
+          raw.prepare('UPDATE jobs SET creative_plan_json = ? WHERE id = ?').run('{}', invalidShape.id);
+        } finally {
+          raw.close();
+        }
+        expect(historyDb.jobs.listRecentCreativePlans('tshirt-concepts', 6).map((plan) => plan.seed)).toEqual([7, 6, 5, 4, 3, 2]);
+        expect(historyDb.jobs.listRecentCreativePlans('tshirt-concepts', 20).map((plan) => plan.seed)).toEqual([7, 6, 5, 4, 3, 2, 1]);
+        expect(historyDb.jobs.listRecentCreativePlans('tshirt-concepts', 0)).toEqual([]);
+        // The iterator must be released after reaching the limit so subsequent operations work.
+        historyDb.jobs.update(broken.id, { reviewStatus: 'rejected' });
+      } finally {
+        historyDb.close();
+      }
+      const reopened = openDatabase(dbPath);
+      try {
+        expect(reopened.jobs.listRecentCreativePlans('tshirt-concepts', 6).map((plan) => plan.seed)).toEqual([7, 6, 5, 4, 3, 2]);
+      } finally {
+        reopened.close();
+      }
     });
   });
 

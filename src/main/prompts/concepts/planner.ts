@@ -7,6 +7,7 @@ import {
 } from '@shared/concepts';
 import type { LoadedConceptLibrary } from './library';
 import { createRng } from './rng';
+import { MONTAGE_CANDIDATE_ATTEMPTS, MONTAGE_HISTORY_WINDOW, selectMontageCandidate } from './montage-history';
 
 export interface PlanConceptInput {
   seed: number;
@@ -43,6 +44,24 @@ interface DrawnOptions {
   extraLocations?: { sceneId: string; lightingId: string | null }[];
 }
 
+function weightedPick<T>(items: T[], weightOf: (item: T) => number, rng: () => number): T {
+  let threshold = rng() * items.reduce((sum, item) => sum + weightOf(item), 0);
+  for (const item of items) {
+    threshold -= weightOf(item);
+    if (threshold < 0) return item;
+  }
+  return items[items.length - 1]!;
+}
+
+/** Check the remaining slots, not just the size of their combined mode set. */
+function canAssignDistinctModes(slots: string[][], used: ReadonlySet<string> = new Set()): boolean {
+  if (slots.length === 0) return true;
+  const remaining = slots.map((slot) => slot.filter((id) => !used.has(id)));
+  if (remaining.some((slot) => slot.length === 0) || new Set(remaining.flat()).size < remaining.length) return false;
+  remaining.sort((a, b) => a.length - b.length);
+  return remaining[0]!.some((id) => canAssignDistinctModes(remaining.slice(1), new Set([...used, id])));
+}
+
 function planMontage(
   lib: LoadedConceptLibrary,
   input: PlanConceptInput,
@@ -53,12 +72,13 @@ function planMontage(
   if (!manifest.montage || input.forceModeId !== undefined || input.fixedModeId !== undefined) {
     return null;
   }
+  const history = recent.slice(0, MONTAGE_HISTORY_WINDOW);
 
   const effectiveWeight = (modeId: string): number => {
     const mode = manifest.modes.find((item) => item.id === modeId);
     if (!mode || !input.isModeAvailable(modeId)) return 0;
     let weight = input.weights?.[modeId] ?? mode.weight;
-    const index = recent.findIndex((plan) => plan.modeId === modeId);
+    const index = history.findIndex((plan) => (plan.montage?.clips ?? [plan]).some((clip) => clip.modeId === modeId));
     if (index === 0) weight *= manifest.antiRepeat.lastPenalty;
     else if (index > 0 && index < manifest.antiRepeat.recentCount) weight *= manifest.antiRepeat.recentPenalty;
     return weight;
@@ -78,87 +98,73 @@ function planMontage(
     );
   });
 
-  const availableRecipes = manifest.montage.recipes.filter((recipe) => {
-    const sets = recipe.clips.map(candidatesForSlot);
-    return recipe.weight > 0 && sets.every((set) => set.length > 0) && new Set(sets.flat()).size >= sets.length;
-  });
+  const availableRecipes = manifest.montage.recipes
+    .filter((recipe) => recipe.weight > 0)
+    .map((recipe) => ({ recipe, slots: recipe.clips.map(candidatesForSlot) }))
+    .filter(({ slots }) => canAssignDistinctModes(slots));
   if (availableRecipes.length === 0) return null;
 
   const share = input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
   if (share <= 0) return null;
   if (share < 100 && rng() * 100 >= share) return null;
 
-  const recipeTotal = availableRecipes.reduce((sum, recipe) => sum + recipe.weight, 0);
-  let recipeThreshold = rng() * recipeTotal;
-  let recipe = availableRecipes[0]!;
-  for (const candidate of availableRecipes) {
-    recipeThreshold -= candidate.weight;
-    if (recipeThreshold < 0) {
-      recipe = candidate;
-      break;
-    }
-  }
-
-  const used = new Set<string>();
-  const modeIds: string[] = [];
-  for (const slot of recipe.clips) {
-    const candidates = candidatesForSlot(slot).filter((id) => !used.has(id));
-    if (candidates.length === 0) return null;
-    const total = candidates.reduce((sum, id) => sum + effectiveWeight(id), 0);
-    let threshold = rng() * total;
-    let picked = candidates[0]!;
-    for (const id of candidates) {
-      threshold -= effectiveWeight(id);
-      if (threshold < 0) {
-        picked = id;
-        break;
-      }
-    }
-    used.add(picked);
-    modeIds.push(picked);
-  }
-
-  const clips: NonNullable<CreativePlan['montage']>['clips'] = [];
-  const preferredCastIds: string[] = [];
-  for (let index = 0; index < modeIds.length; index += 1) {
-    const clipResult = planConcept(lib, {
-      ...input,
-      seed: (input.seed + Math.imul(0x9e3779b9, index + 1)) >>> 0,
-      fixedModeId: modeIds[index],
-      forceModeId: undefined,
-      preferredCastIds: [...preferredCastIds],
+  const candidates: CreativePlan[] = [];
+  // With no history every score is zero, so the first valid draw already wins.
+  const attempts = history.length > 0 ? MONTAGE_CANDIDATE_ATTEMPTS : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const { recipe, slots } = weightedPick(availableRecipes, (item) => item.recipe.weight, rng);
+    const used = new Set<string>();
+    const modeIds = slots.map((slot, index) => {
+      const eligible = slot.filter((id) => !used.has(id) && canAssignDistinctModes(slots.slice(index + 1), new Set([...used, id])));
+      const picked = weightedPick(eligible, effectiveWeight, rng);
+      used.add(picked);
+      return picked;
     });
-    if ('error' in clipResult) return null;
-    const mode = manifest.modes.find((item) => item.id === clipResult.modeId);
-    const script = mode?.scripts.find((item) => item.id === clipResult.scriptId);
-    if (!mode || !script) return null;
-    clips.push({
-      modeId: clipResult.modeId,
-      scriptId: clipResult.scriptId,
-      sceneId: clipResult.sceneId,
-      castId: clipResult.castId,
-      lightingId: clipResult.lightingId,
-      moodId: clipResult.moodId,
-      window: script.montageWindow ?? manifest.montage.defaultWindow,
-    });
-    if (clipResult.castId) preferredCastIds.unshift(clipResult.castId);
-  }
 
-  const first = clips[0]!;
-  return {
-    libraryId: manifest.id,
-    libraryVersion: manifest.version,
-    seed: input.seed,
-    modeId: first.modeId,
-    scriptId: first.scriptId,
-    sceneId: first.sceneId,
-    castId: first.castId,
-    lightingId: first.lightingId,
-    moodId: first.moodId,
-    shotStructure: shotStructureForCount(clips.length),
-    forcedMode: false,
-    montage: { recipeId: recipe.id, clips },
-  };
+    const clips: NonNullable<CreativePlan['montage']>['clips'] = [];
+    const preferredCastIds: string[] = [];
+    for (const modeId of modeIds) {
+      const clipResult = planConcept(lib, {
+        ...input,
+        seed: Math.floor(rng() * 0x100000000),
+        // Whole-job history is scored once below, rather than treating its first clip as every shot's history.
+        history: [],
+        fixedModeId: modeId,
+        forceModeId: undefined,
+        preferredCastIds: [...preferredCastIds],
+      });
+      if ('error' in clipResult) break;
+      const mode = manifest.modes.find((item) => item.id === clipResult.modeId)!;
+      const script = mode.scripts.find((item) => item.id === clipResult.scriptId)!;
+      clips.push({
+        modeId: clipResult.modeId,
+        scriptId: clipResult.scriptId,
+        sceneId: clipResult.sceneId,
+        castId: clipResult.castId,
+        lightingId: clipResult.lightingId,
+        moodId: clipResult.moodId,
+        window: script.montageWindow ?? manifest.montage.defaultWindow,
+      });
+      if (clipResult.castId) preferredCastIds.unshift(clipResult.castId);
+    }
+    if (clips.length !== modeIds.length) continue;
+    const first = clips[0]!;
+    candidates.push({
+      libraryId: manifest.id,
+      libraryVersion: manifest.version,
+      seed: input.seed,
+      modeId: first.modeId,
+      scriptId: first.scriptId,
+      sceneId: first.sceneId,
+      castId: first.castId,
+      lightingId: first.lightingId,
+      moodId: first.moodId,
+      shotStructure: shotStructureForCount(clips.length),
+      forcedMode: false,
+      montage: { recipeId: recipe.id, clips },
+    });
+  }
+  return selectMontageCandidate(candidates, history);
 }
 
 /**
@@ -170,11 +176,10 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
   const rng = createRng(input.seed);
 
   // 1. recent = history.filter(p => p.libraryId === manifest.id).slice(0, antiRepeat.window), newest first.
-  const recent = input.history
-    .filter((p) => p.libraryId === manifest.id)
-    .slice(0, manifest.antiRepeat.window);
+  const history = input.history.filter((p) => p.libraryId === manifest.id);
+  const recent = history.slice(0, manifest.antiRepeat.window);
 
-  const montage = planMontage(lib, input, rng, recent);
+  const montage = planMontage(lib, input, rng, history);
   if (montage) return montage;
 
   // 2. Mode selection

@@ -26,6 +26,8 @@ interface JobRow {
   state: JobState;
   idempotency_key: string;
   attempt: number;
+  output_missing_recovery: number;
+  retry_not_before: string | null;
   regenerated_from_job_id: string | null;
   review_status: 'pending' | 'approved' | 'rejected';
   submit_intent_at: string | null;
@@ -92,6 +94,8 @@ function mapRow(row: JobRow): Job {
     state: row.state,
     idempotencyKey: row.idempotency_key,
     attempt: row.attempt,
+    outputMissingRecovery: Boolean(row.output_missing_recovery),
+    retryNotBefore: row.retry_not_before ?? null,
     regeneratedFromJobId: row.regenerated_from_job_id ?? null,
     reviewStatus: row.review_status,
     submitIntentAt: row.submit_intent_at ?? null,
@@ -109,6 +113,14 @@ function mapRow(row: JobRow): Job {
 }
 
 function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknown[]): void {
+  if (patch.outputMissingRecovery !== undefined) {
+    setClauses.push('output_missing_recovery = ?');
+    params.push(patch.outputMissingRecovery ? 1 : 0);
+  }
+  if ('retryNotBefore' in patch) {
+    setClauses.push('retry_not_before = ?');
+    params.push(patch.retryNotBefore ?? null);
+  }
   if ('segment' in patch && patch.segment !== undefined) {
     setClauses.push('segment = ?');
     params.push(patch.segment);
@@ -133,13 +145,14 @@ export class SqliteJobRepository implements JobRepository {
   }
 
   listRecentCreativePlans(templateId: string, limit: number): CreativePlan[] {
+    if (!Number.isInteger(limit) || limit <= 0) return [];
     const stmt = this.db.prepare(`
       SELECT creative_plan_json FROM jobs
       WHERE prompt_template_id = ? AND creative_plan_json IS NOT NULL
+        AND state IN ('QUEUED', 'SUBMITTING', 'RUNNING', 'DOWNLOADING', 'AMBIGUOUS', 'SUCCEEDED', 'DOWNLOAD_FAILED')
       ORDER BY created_at DESC, rowid DESC
-      LIMIT ?
     `);
-    const rows = stmt.all(templateId, limit) as unknown as Array<{ creative_plan_json: string }>;
+    const rows = stmt.iterate(templateId) as unknown as Iterable<{ creative_plan_json: string }>;
     const plans: CreativePlan[] = [];
     for (const row of rows) {
       if (!row.creative_plan_json) continue;
@@ -148,6 +161,7 @@ export class SqliteJobRepository implements JobRepository {
         const res = CreativePlanSchema.safeParse(parsed);
         if (res.success) {
           plans.push(res.data);
+          if (plans.length >= limit) break;
         }
       } catch {
         // skip invalid rows

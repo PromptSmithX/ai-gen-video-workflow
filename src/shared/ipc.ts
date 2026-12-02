@@ -68,7 +68,7 @@ export interface StagedImage {
 
 export type JobNextAction =
   | 'none'
-  | 'retry' // FAILED_RETRYABLE, or FAILED_PROVIDER with attempt < 2 (one manual retry)
+  | 'retry' // Eligible failed submission; OUTPUT_MISSING has a four-attempt per-clip limit.
   | 'check_ambiguous' // AMBIGUOUS: reconcile or mark failed — never auto resubmit
   | 'retry_download' // DOWNLOAD_FAILED
   | 'regenerate' // terminal states: new job after explicit confirm

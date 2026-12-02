@@ -71,6 +71,8 @@ describe('CreateVideo Screen', () => {
           state: 'QUEUED',
           idempotencyKey: input.clientRequestId,
           attempt: 1,
+          outputMissingRecovery: false,
+          retryNotBefore: null,
           regeneratedFromJobId: null,
           reviewStatus: 'pending',
           segment: 0,

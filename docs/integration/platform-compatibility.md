@@ -37,8 +37,9 @@ longer prompts). The company T-shirt Master V2 is ~10 900 chars, so the default 
 prompt verbatim with the mockup attached — the same as pasting it into muse.ai — and returns every file Muse
 produced in `outputs[]`; the video output is downloaded as usual.
 
-Risks: Muse may answer a chat turn with text only → the job ends `FAILED_PROVIDER` / `OUTPUT_MISSING` (never
-resent; check the conversation in Muse4AI). All jobs on one Muse account share that account's Muse memory.
+Risks: Muse may answer a chat turn with text only. A confirmed `OUTPUT_MISSING` reply is retried in a fresh chat
+after five seconds, with at most four total generation attempts per clip; successful clips remain saved. After
+exhaustion the job ends `FAILED_PROVIDER` / `OUTPUT_MISSING`. Ambiguous or explicit refusal/quota failures are not retried. All jobs on one Muse account share that account's Muse memory.
 `MUSE_SUBMIT_MODE=video` switches back to the video job (prompt must be ≤ 4000 chars).
 
 ### Prompt Master

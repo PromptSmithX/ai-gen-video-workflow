@@ -42,6 +42,8 @@ export type NewJob = Omit<
   | 'safeErrorMessage'
   | 'reviewStatus'
   | 'attempt'
+  | 'outputMissingRecovery'
+  | 'retryNotBefore'
   | 'state'
   | 'segment'
   | 'segmentAPath'
@@ -60,6 +62,8 @@ export type JobPatch = Partial<
     | 'errorCode'
     | 'safeErrorMessage'
     | 'attempt'
+    | 'outputMissingRecovery'
+    | 'retryNotBefore'
     | 'reviewStatus'
     | 'segment'
     | 'segmentAPath'
@@ -99,7 +103,9 @@ export interface JobRepository {
   update(id: string, patch: JobPatch): Job;
   /**
    * Creative plans of the most recent jobs made with prompt template `templateId`, newest first, at most `limit`.
-   * Jobs without a stored plan are skipped. Feeds the concept planner's anti-repeat.
+     * Includes queued/in-flight, ambiguous, succeeded and download-failed jobs across all SKUs.
+     * Cancelled/other terminal failures and missing/invalid plans are skipped before counting the limit.
+     * Feeds the concept planner's anti-repeat; previews never reserve history.
    */
   listRecentCreativePlans(templateId: string, limit: number): CreativePlan[];
   listSkusForDatePrefix(prefix: string): string[];
