@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.5.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.6.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,29 +28,32 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.5 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.6 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.5 sửa ba thứ so với 0.2.3:
+Bản 0.2.6 thay đổi so với 0.2.5:
 
-- **Không xếp hàng được video thứ hai.** Trong lúc một video đang chạy, nút **Generate video** bị mờ và màn
-  hình báo *"Provider is not ready"*, nên mỗi lần chỉ làm được một video. App không hỏng: hàng đợi vẫn chạy
-  đúng, chỉ là màn hình không cho bạn đặt thêm. Bản này cho upload ảnh tiếp theo và bấm **Generate video**
-  ngay khi đang có video chạy — video mới vào tab **Queue** và tự chạy sau.
-- **Mỗi người phải dùng tài khoản muse.ai của riêng mình.** Dùng chung một tài khoản cho nhiều máy đã làm
-  muse.ai tạm khoá tài khoản đó. Bản này thêm nút **Switch Muse account** ở góc trên bên phải để bạn tự
-  chuyển sang tài khoản của mình — xem mục 6. **Nếu máy bạn đang đăng nhập tài khoản dùng chung, hãy đổi
-  ngay sau khi cài.**
-- **Lỗi app không mở được.** Một số máy hiện bảng *"Muse4AI could not start — Error while decrypting the
-  ciphertext provided to safeStorage.decryptString"* rồi tắt luôn, không vào được nữa. Lỗi này xảy ra khi
-  dữ liệu Muse4AI được chép từ máy khác sang. Bản này mở được bình thường; app chỉ hỏi bạn đăng nhập Muse
-  lại một lần.
+- **Chờ ít hơn khi Muse không ra video.** Mỗi video gồm 3 cảnh. Khi Muse trả lời bằng chữ mà không có video
+  cho một cảnh, app thử lại cảnh đó tối đa **2 lần** trong một chat mới (trước đây là 4 lần), rồi bỏ cảnh đó
+  và làm tiếp cảnh sau. Cuối cùng app vẫn xuất video từ các cảnh đã làm được: tab **Queue** ghi
+  *Completed · 1/3 shots* hoặc *2/3 shots*, và video sẽ ngắn hơn 10 giây. Nếu cả 3 cảnh đều không được,
+  dòng đó báo lỗi và không có video.
+- **Prompt mới, gọn hơn.** Yêu cầu giữ nguyên hình in được đặt lên đầu, nên hình in trên áo bám sát ảnh gốc
+  hơn. Cảnh quay trước gương đã bị bỏ, vì chữ trên áo bị lật ngược trong gương.
+- **Ba cảnh trong một video đa dạng hơn** và ít lặp lại giữa các video liên tiếp.
+
+Áo có ảnh người nổi tiếng hoặc cầu thủ vẫn hay bị Muse từ chối nhiều cảnh. Đây là phía Muse, không phải lỗi
+app; bản này chỉ giúp bạn không phải chờ lâu cho những cảnh đó.
+
+Nếu máy bạn còn ở 0.2.3 hoặc cũ hơn, bản này cũng có luôn các sửa lỗi của 0.2.5: đặt được video thứ hai khi
+video đầu đang chạy, nút **Switch Muse account** (mục 6), và sửa lỗi app không mở được với thông báo
+*"Muse4AI could not start"*.
 
 Nếu bạn còn dòng nào báo *Download failed* trong tab **Queue** từ các bản cũ, vẫn bấm **Retry Download** được —
 app ghép lại từ các clip đã có và **không dùng thêm lượt Muse nào**.
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.5.exe`.
+1. Mở file `POD Video Studio Setup 0.2.6.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
