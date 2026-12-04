@@ -19,6 +19,7 @@ export interface PlanConceptInput {
   multiShotShare?: number | null;
   isScriptAvailable?: (modeId: string, scriptId: string) => boolean;
   preferredCastIds?: string[];
+  requiredClipCount?: 3;
 }
 
 export type PlanConceptResult = CreativePlan | { error: string };
@@ -69,7 +70,7 @@ function planMontage(
   recent: CreativePlan[],
 ): CreativePlan | null {
   const { manifest } = lib;
-  if (!manifest.montage || input.forceModeId !== undefined || input.fixedModeId !== undefined) {
+  if (!manifest.montage || (input.forceModeId !== undefined && !input.requiredClipCount) || input.fixedModeId !== undefined) {
     return null;
   }
   const history = recent.slice(0, MONTAGE_HISTORY_WINDOW);
@@ -100,11 +101,12 @@ function planMontage(
 
   const availableRecipes = manifest.montage.recipes
     .filter((recipe) => recipe.weight > 0)
-    .map((recipe) => ({ recipe, slots: recipe.clips.map(candidatesForSlot) }))
+    .filter((recipe) => !input.requiredClipCount || recipe.clips.length === input.requiredClipCount)
+    .map((recipe) => ({ recipe, slots: recipe.clips.map((slot, index) => candidatesForSlot(slot).filter((id) => index !== 0 || !input.forceModeId || id === input.forceModeId)) }))
     .filter(({ slots }) => canAssignDistinctModes(slots));
   if (availableRecipes.length === 0) return null;
 
-  const share = input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
+  const share = input.requiredClipCount ? 100 : input.multiShotShare ?? manifest.shotMix?.multiShotShare ?? 0;
   if (share <= 0) return null;
   if (share < 100 && rng() * 100 >= share) return null;
 
@@ -131,6 +133,7 @@ function planMontage(
         history: [],
         fixedModeId: modeId,
         forceModeId: undefined,
+        requiredClipCount: undefined,
         preferredCastIds: [...preferredCastIds],
       });
       if ('error' in clipResult) break;
@@ -181,6 +184,9 @@ export function planConcept(lib: LoadedConceptLibrary, input: PlanConceptInput):
 
   const montage = planMontage(lib, input, rng, history);
   if (montage) return montage;
+  if (input.requiredClipCount && !input.fixedModeId) {
+    return { error: 'A three-shot montage could not be planned. Enable at least three compatible presentation modes.' };
+  }
 
   // 2. Mode selection
   let selectedMode = manifest.modes[0]!;

@@ -1,6 +1,6 @@
 {
   "id": "tshirt-concepts",
-  "version": "placeholder-v2",
+  "version": "placeholder-v3",
   "title": "Apparel — auto concept, 8 presentation modes (PLACEHOLDER)",
   "placeholder": true,
   "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/tshirt/ replaces it.",

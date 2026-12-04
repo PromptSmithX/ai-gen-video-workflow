@@ -163,6 +163,7 @@ export class AppContainer {
 
     this.prompts = createPromptService({
       builtinDir,
+      requiredMontageClips: 3,
       adminDir: adminPromptsDir,
       companyMasterPath: this.config.promptMasterPath,
       conceptHistory: () => this.db.jobs.listRecentCreativePlans(CONCEPT_TEMPLATE_ID, 200),

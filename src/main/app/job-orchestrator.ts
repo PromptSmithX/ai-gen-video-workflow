@@ -8,7 +8,7 @@ import type { Asset, Job, ReviewStatus } from '@shared/domain';
 import { normalizeSku } from '@shared/domain';
 import { PodError, SAFE_ERROR_MESSAGES } from '@shared/errors';
 import type { CreateJobInput, JobView } from '@shared/ipc';
-import { JOB_STATE_LABELS } from '@shared/job-state';
+import { canUseSavedClips, jobStateLabel, savedMontageResult } from '@shared/partial-montage';
 import { CALENDAR_AI_TEMPLATE_ID, CALENDAR_TWO_CLIP_TEMPLATE_ID, splitMontagePrompt, splitTwoClipPrompt } from '@shared/prompt';
 import type { MuseProvider, ProviderCapabilities, ProviderJob } from '@shared/provider';
 import { ProviderError } from '@shared/provider';
@@ -738,6 +738,68 @@ export class JobOrchestrator extends EventEmitter {
     return this.toJobView(updated);
   }
 
+  private reserveSavedMontageExport(job: Job): Job {
+    const result = savedMontageResult(job);
+    if (!result) throw new PodError('INVALID_STATE', 'No saved shots are available for this montage.');
+    return this.db.jobs.transition(job.id, 'DOWNLOADING', {
+      partialMontageResult: result,
+      retryNotBefore: null,
+      outputMissingRecovery: false,
+      errorCode: null,
+      safeErrorMessage: null,
+    });
+  }
+
+  async useSavedClips(jobId: string): Promise<JobView> {
+    const job = this.db.jobs.getById(jobId);
+    if (!job) throw new PodError('NOT_FOUND', 'Job not found');
+    if (job.partialMontageResult) {
+      if (job.state === 'DOWNLOAD_FAILED') return this.retryDownload(jobId);
+      if (job.state === 'DOWNLOADING' || job.state === 'SUCCEEDED') return this.toJobView(job);
+    }
+    if (!canUseSavedClips(job)) throw new PodError('INVALID_STATE', 'This job has no saved shots available for export.');
+    const updated = this.reserveSavedMontageExport(job);
+    this.logger.info('job_saved_montage_reserved', { jobId: job.id, sku: job.skuSnapshot, clips: updated.partialMontageResult!.includedClipIndices.length });
+    this.scheduleProcessQueue();
+    await this.emitJobUpdated(jobId);
+    return this.toJobView(this.db.jobs.getById(jobId)!);
+  }
+
+  private async handleSavedMontageExport(job: Job): Promise<void> {
+    const result = job.partialMontageResult!;
+    const outputPath = this.media.newTempPath();
+    try {
+      const inputs = [];
+      for (const index of result.includedClipIndices) {
+        const clip = job.segmentClips[index];
+        const planned = job.creativePlan?.montage?.clips[index];
+        if (!clip || !planned) throw new PodError('NOT_FOUND', 'A saved shot is missing from this montage.');
+        const absPath = this.media.resolve(clip.path);
+        if (!fs.existsSync(absPath) || await hashFile(absPath) !== clip.sha256) {
+          throw new PodError('NOT_FOUND', 'A saved shot is missing or has changed. Restore the original clip and retry the export.');
+        }
+        inputs.push({ path: absPath, fromSec: planned.window.from, toSec: planned.window.to });
+      }
+      const exported = await this.stitcher.stitchClips({ inputs, outputPath, savedClips: inputs.length <= 2 });
+      const updated = exported ? this.db.jobs.update(job.id, {
+        partialMontageResult: { ...result, outputDurationSeconds: exported.durationSeconds, windows: exported.windows },
+      }) : job;
+      await this.storeCompletedVideo(updated, outputPath, job.segmentClips, true, null);
+    } catch (err) {
+      const current = this.db.jobs.getById(job.id);
+      if (current?.state === 'DOWNLOADING') {
+        this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
+          errorCode: err instanceof PodError ? err.code : 'VIDEO_STITCH_FAILED',
+          safeErrorMessage: err instanceof PodError ? err.safeMessage : SAFE_ERROR_MESSAGES.VIDEO_STITCH_FAILED,
+        });
+        this.logger.error('saved_montage_export_failed', { jobId: job.id, sku: job.skuSnapshot });
+        await this.emitJobUpdated(job.id);
+      }
+    } finally {
+      removeQuietly(outputPath);
+    }
+  }
+
   async cancel(jobId: string): Promise<JobView> {
     const job = this.db.jobs.getById(jobId);
     if (!job) {
@@ -1189,15 +1251,31 @@ export class JobOrchestrator extends EventEmitter {
         retryNotBefore: null,
         errorCode: 'OUTPUT_MISSING',
         safeErrorMessage: exhausted
-          ? `Muse did not create a video after ${current.attempt} attempts. Completed clips were kept.`
+          ? `Muse did not create a video after ${current.attempt} attempts. ${current.segmentClips.length > 0 ? "Completed clips were kept." : "No shots were completed."}`
           : SAFE_ERROR_MESSAGES.OUTPUT_MISSING,
       });
-      return exhausted ? failed : this.reserveOutputMissingRetry(failed);
+      if (!exhausted) return this.reserveOutputMissingRetry(failed);
+      if (!isMontageJob(failed)) return failed;
+      const recorded = this.db.jobs.update(failed.id, {
+        failedMontageClips: [...(failed.failedMontageClips ?? []), {
+          index: failed.segment,
+          attempts: failed.attempt,
+          reason: 'OUTPUT_MISSING',
+          providerJobId: failed.providerJobId,
+        }],
+      });
+      if (recorded.segment < clipCountOf(recorded) - 1) return this.queueNextMontageClip(recorded);
+      if (savedMontageResult(recorded)) return this.reserveSavedMontageExport(recorded);
+      return this.db.jobs.update(recorded.id, {
+        safeErrorMessage: `Muse did not create any video. All ${clipCountOf(recorded)} shots were tried; each failed shot used its initial attempt and ${OUTPUT_MISSING_MAX_ATTEMPTS - 1} retries.`,
+      });
     });
     this.pollAttempt = 0;
     this.jobProgress.delete(job.id);
-    this.logger.info(exhausted ? 'job_output_missing_exhausted' : 'job_output_missing_retry_scheduled', {
-      jobId: job.id, sku: job.skuSnapshot, segment: job.segment, attempt: updated.attempt,
+    this.logger.info(updated.segment !== current.segment ? 'montage_shot_skipped' : updated.partialMontageResult ? 'job_saved_montage_reserved' : exhausted ? 'job_output_missing_exhausted' : 'job_output_missing_retry_scheduled', {
+      jobId: job.id, sku: job.skuSnapshot, segment: job.segment,
+      attempt: exhausted ? current.attempt : updated.attempt,
+      ...(updated.segment !== current.segment ? { nextSegment: updated.segment } : {}),
       failedProviderJobId: result.providerJobId || current.providerJobId,
     });
     await this.emitJobUpdated(updated.id);
@@ -1215,6 +1293,8 @@ export class JobOrchestrator extends EventEmitter {
       jobId: updated.id,
       sku: updated.skuSnapshot,
       ...(clipCountOf(updated) > 1 ? { segment: updated.segment } : {}),
+      attempt: updated.attempt,
+      retry: Math.max(0, updated.attempt - 1),
     });
     await this.emitJobUpdated(updated.id);
 
@@ -1490,6 +1570,23 @@ export class JobOrchestrator extends EventEmitter {
     this.scheduleProcessQueue();
   }
 
+  private queueNextMontageClip(job: Job): Job {
+    return this.db.jobs.transition(job.id, 'QUEUED', {
+      segment: job.segment + 1,
+      segmentClips: job.segmentClips,
+      providerJobId: null,
+      providerReferenceId: null,
+      providerAssetId: null,
+      submitIntentAt: null,
+      acceptedAt: null,
+      errorCode: null,
+      safeErrorMessage: null,
+      attempt: 0,
+      outputMissingRecovery: false,
+      retryNotBefore: null,
+    });
+  }
+
   private async finishMontageClip(job: Job, downloadedPath: string): Promise<void> {
     const count = clipCountOf(job);
     const rel = `${job.skuSnapshot}/segments/${job.id}-${job.segment + 1}.mp4`;
@@ -1498,22 +1595,10 @@ export class JobOrchestrator extends EventEmitter {
       const abs = this.media.resolve(rel);
       fs.copyFileSync(downloadedPath, abs);
       const sha256 = await hashFile(abs);
-      const segmentClips = [...job.segmentClips];
+      const segmentClips = Array.from({ length: clipCountOf(job) }, (_, index) => job.segmentClips[index] ?? null);
       segmentClips[job.segment] = { path: rel, providerJobId: job.providerJobId, providerAssetId: job.providerAssetId, sha256 };
-      this.db.jobs.transition(job.id, 'QUEUED', {
-        segment: job.segment + 1,
-        segmentClips,
-        providerJobId: null,
-        providerReferenceId: null,
-        providerAssetId: null,
-        submitIntentAt: null,
-        acceptedAt: null,
-        errorCode: null,
-        safeErrorMessage: null,
-        attempt: 0,
-        outputMissingRecovery: false,
-        retryNotBefore: null,
-      });
+      const saved = this.db.jobs.update(job.id, { segmentClips });
+      this.queueNextMontageClip(saved);
       this.logger.info('montage_clip_saved', { jobId: job.id, sku: job.skuSnapshot, clip: job.segment + 1, clips: count });
     } catch {
       this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', { errorCode: 'DOWNLOAD_FAILED', safeErrorMessage: SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED });
@@ -1524,6 +1609,10 @@ export class JobOrchestrator extends EventEmitter {
   }
 
   private async handleDownloading(job: Job): Promise<void> {
+    if (job.partialMontageResult) {
+      await this.handleSavedMontageExport(job);
+      return;
+    }
     if (!job.providerJobId) {
       this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
         errorCode: 'DOWNLOAD_FAILED',
@@ -1578,7 +1667,7 @@ export class JobOrchestrator extends EventEmitter {
       if (isMontageJob(job)) {
         try {
           const plan = job.creativePlan!.montage!;
-          const segmentClips = [...job.segmentClips];
+          const segmentClips = Array.from({ length: clipCountOf(job) }, (_, index) => job.segmentClips[index] ?? null);
           const rel = `${job.skuSnapshot}/segments/${job.id}-${job.segment + 1}.mp4`;
           fs.mkdirSync(path.join(this.media.skuDir(job.skuSnapshot), 'segments'), { recursive: true });
           const abs = this.media.resolve(rel);
@@ -1589,6 +1678,14 @@ export class JobOrchestrator extends EventEmitter {
             providerAssetId: job.providerAssetId,
             sha256: await hashFile(abs),
           };
+          const saved = this.db.jobs.update(job.id, { segmentClips });
+          if (saved.failedMontageClips?.length) {
+            const partialMontageResult = savedMontageResult(saved);
+            if (!partialMontageResult) throw new PodError('INVALID_STATE', 'Saved-shot export has no usable shots.');
+            const exporting = this.db.jobs.update(job.id, { partialMontageResult });
+            await this.handleSavedMontageExport(exporting);
+            return;
+          }
           const inputs = plan.clips.map((clip, index) => {
             const entry = segmentClips[index];
             if (!entry || !fs.existsSync(this.media.resolve(entry.path))) {
@@ -1735,149 +1832,7 @@ export class JobOrchestrator extends EventEmitter {
         videoFileToStore = processedTempPath;
       }
 
-      // 2. Validate and store video in SKU folder
-      let storedVideo: StoredFile;
-      try {
-        storedVideo = await this.media.storeVideo(videoFileToStore, job.skuSnapshot);
-      } catch (err: unknown) {
-        const code = err instanceof PodError ? err.code : 'DOWNLOAD_FAILED';
-        const safeMessage = err instanceof PodError ? err.safeMessage : SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED;
-        this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
-          errorCode: code,
-          safeErrorMessage: safeMessage,
-        });
-        this.logger.error('job_store_video_failed', {
-          jobId: job.id,
-          sku: job.skuSnapshot,
-          code,
-        });
-        await this.emitJobUpdated(job.id);
-        return;
-      }
-
-      // 3. Write sanitized metadata json (no prompt text, no absolute paths)
-      const baseName = path.parse(storedVideo.relPath).name;
-      const completedAt = nowIso();
-      let conceptMetadata: Record<string, unknown> | undefined;
-      if (job.creativePlan) {
-        const desc = this.prompts.describeConcept(job.creativePlan);
-        conceptMetadata = {
-          ...job.creativePlan,
-          summary: desc?.summary ?? '',
-          labels: desc?.labels ?? {
-            mode: job.creativePlan.modeId,
-            script: job.creativePlan.scriptId,
-            scene: job.creativePlan.sceneId,
-            cast: job.creativePlan.castId,
-            lighting: job.creativePlan.lightingId,
-            mood: job.creativePlan.moodId,
-          },
-        };
-      }
-
-      const metadata: Record<string, unknown> = {
-        jobId: job.id,
-        productId: job.productId,
-        sku: job.skuSnapshot,
-        provider: job.provider,
-        providerJobId: job.providerJobId,
-        providerAssetId: job.providerAssetId,
-        templateId: job.promptTemplateId,
-        templateVersion: job.promptTemplateVersion,
-        promptSha256: job.promptSha256,
-        videoSha256: storedVideo.sha256,
-        videoBytes: storedVideo.bytes,
-        createdAt: job.createdAt,
-        completedAt,
-        ...(conceptMetadata ? { concept: conceptMetadata } : {}),
-        ...(stitched && isTwoClipJob(job) ? { twoClip: { clips: 2 } } : {}),
-        ...(isMontageJob(job) ? {
-          montage: {
-            recipeId: job.creativePlan!.montage!.recipeId,
-            clips: job.creativePlan!.montage!.clips.map((clip, index) => ({
-              index: index + 1,
-              modeId: clip.modeId,
-              scriptId: clip.scriptId,
-              window: clip.window,
-              providerJobId: finalSegmentClips[index]?.providerJobId ?? null,
-              providerAssetId: finalSegmentClips[index]?.providerAssetId ?? null,
-              sha256: finalSegmentClips[index]?.sha256 ?? null,
-            })),
-          },
-        } : {}),
-        ...(compositionReport
-          ? {
-              calendarPostProcess: {
-                applied: compositionReport.applied,
-                interiorArtworkSha256: compositionReport.artworkSha256,
-                compositorVersion: compositionReport.compositorVersion,
-                trackingCoverage: compositionReport.trackingCoverage,
-                processedFrames: compositionReport.processedFrames,
-                visibleFrames: compositionReport.visibleFrames,
-                lowConfidenceFrames: compositionReport.lowConfidenceFrames,
-              },
-            }
-          : {}),
-      };
-      try {
-        await this.media.writeMetadata(job.skuSnapshot, baseName, metadata);
-      } catch (err) {
-        this.logger.warn('metadata_write_failed', {
-          jobId: job.id,
-          sku: job.skuSnapshot,
-          error: (err as PodError)?.code ?? 'IO_ERROR',
-        });
-        // Non-critical: continue to SUCCEEDED
-      }
-
-      // 4. In a sync transaction: insert generated_video asset and set SUCCEEDED
-      try {
-        this.db.transaction(() => {
-          this.db.assets.insert({
-            productId: job.productId,
-            jobId: job.id,
-            role: 'generated_video',
-            path: storedVideo.relPath,
-            mime: 'video/mp4',
-            bytes: storedVideo.bytes,
-            width: storedVideo.width,
-            height: storedVideo.height,
-            durationMs: null,
-            sha256: storedVideo.sha256,
-          });
-          this.db.jobs.transition(job.id, 'SUCCEEDED', {
-            completedAt,
-          });
-        });
-      } catch (err) {
-        // Transaction failed: delete stored file and move to DOWNLOAD_FAILED
-        try {
-          if (fs.existsSync(storedVideo.absPath)) {
-            fs.unlinkSync(storedVideo.absPath);
-          }
-        } catch {
-          // ignore
-        }
-        this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
-          errorCode: 'DOWNLOAD_FAILED',
-          safeErrorMessage: SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED,
-        });
-        this.logger.error('job_asset_insert_failed', {
-          jobId: job.id,
-          sku: job.skuSnapshot,
-          error: (err as PodError)?.code ?? 'DB_ERROR',
-        });
-        await this.emitJobUpdated(job.id);
-        return;
-      }
-
-      const elapsed = Math.max(0, new Date(completedAt).getTime() - new Date(job.createdAt).getTime());
-      this.logger.info('job_succeeded', {
-        jobId: job.id,
-        sku: job.skuSnapshot,
-        durationMs: elapsed,
-      });
-      await this.emitJobUpdated(job.id);
+      await this.storeCompletedVideo(job, videoFileToStore, finalSegmentClips, stitched, compositionReport);
     } finally {
       try {
         if (fs.existsSync(tempPartPath)) fs.unlinkSync(tempPartPath);
@@ -1892,6 +1847,162 @@ export class JobOrchestrator extends EventEmitter {
         }
       }
     }
+  }
+
+  private async storeCompletedVideo(
+    job: Job,
+    videoFileToStore: string,
+    finalSegmentClips: Job['segmentClips'],
+    stitched: boolean,
+    compositionReport: CalendarCompositionReport | null,
+  ): Promise<void> {
+    // 2. Validate and store video in SKU folder
+    let storedVideo: StoredFile;
+    try {
+      storedVideo = await this.media.storeVideo(videoFileToStore, job.skuSnapshot);
+    } catch (err: unknown) {
+      const code = err instanceof PodError ? err.code : 'DOWNLOAD_FAILED';
+      const safeMessage = err instanceof PodError ? err.safeMessage : SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED;
+      this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
+        errorCode: code,
+        safeErrorMessage: safeMessage,
+      });
+      this.logger.error('job_store_video_failed', {
+        jobId: job.id,
+        sku: job.skuSnapshot,
+        code,
+      });
+      await this.emitJobUpdated(job.id);
+      return;
+    }
+
+    // 3. Write sanitized metadata json (no prompt text, no absolute paths)
+    const baseName = path.parse(storedVideo.relPath).name;
+    const completedAt = nowIso();
+    let conceptMetadata: Record<string, unknown> | undefined;
+    if (job.creativePlan) {
+      const desc = this.prompts.describeConcept(job.creativePlan);
+      conceptMetadata = {
+        ...job.creativePlan,
+        summary: desc?.summary ?? '',
+        labels: desc?.labels ?? {
+          mode: job.creativePlan.modeId,
+          script: job.creativePlan.scriptId,
+          scene: job.creativePlan.sceneId,
+          cast: job.creativePlan.castId,
+          lighting: job.creativePlan.lightingId,
+          mood: job.creativePlan.moodId,
+        },
+      };
+    }
+
+    const metadata: Record<string, unknown> = {
+      jobId: job.id,
+      productId: job.productId,
+      sku: job.skuSnapshot,
+      provider: job.provider,
+      providerJobId: job.providerJobId,
+      providerAssetId: job.providerAssetId,
+      templateId: job.promptTemplateId,
+      templateVersion: job.promptTemplateVersion,
+      promptSha256: job.promptSha256,
+      videoSha256: storedVideo.sha256,
+      videoBytes: storedVideo.bytes,
+      createdAt: job.createdAt,
+      completedAt,
+      ...(conceptMetadata ? { concept: conceptMetadata } : {}),
+      ...(job.partialMontageResult ? { partialMontageResult: job.partialMontageResult } : {}),
+      ...(job.failedMontageClips?.length ? { failedMontageClips: job.failedMontageClips } : {}),
+      ...(stitched && isTwoClipJob(job) ? { twoClip: { clips: 2 } } : {}),
+      ...(isMontageJob(job) ? {
+        montage: {
+          recipeId: job.creativePlan!.montage!.recipeId,
+          clips: job.creativePlan!.montage!.clips.flatMap((clip, index) => job.partialMontageResult && !job.partialMontageResult.includedClipIndices.includes(index) ? [] : [{
+            index: index + 1,
+            modeId: clip.modeId,
+            scriptId: clip.scriptId,
+            window: clip.window,
+            providerJobId: finalSegmentClips[index]?.providerJobId ?? null,
+            providerAssetId: finalSegmentClips[index]?.providerAssetId ?? null,
+            sha256: finalSegmentClips[index]?.sha256 ?? null,
+          }]),
+        },
+      } : {}),
+      ...(compositionReport
+        ? {
+            calendarPostProcess: {
+              applied: compositionReport.applied,
+              interiorArtworkSha256: compositionReport.artworkSha256,
+              compositorVersion: compositionReport.compositorVersion,
+              trackingCoverage: compositionReport.trackingCoverage,
+              processedFrames: compositionReport.processedFrames,
+              visibleFrames: compositionReport.visibleFrames,
+              lowConfidenceFrames: compositionReport.lowConfidenceFrames,
+            },
+          }
+        : {}),
+    };
+    try {
+      await this.media.writeMetadata(job.skuSnapshot, baseName, metadata);
+    } catch (err) {
+      this.logger.warn('metadata_write_failed', {
+        jobId: job.id,
+        sku: job.skuSnapshot,
+        error: (err as PodError)?.code ?? 'IO_ERROR',
+      });
+      // Non-critical: continue to SUCCEEDED
+    }
+
+    // 4. In a sync transaction: insert generated_video asset and set SUCCEEDED
+    try {
+      this.db.transaction(() => {
+        this.db.assets.insert({
+          productId: job.productId,
+          jobId: job.id,
+          role: 'generated_video',
+          path: storedVideo.relPath,
+          mime: 'video/mp4',
+          bytes: storedVideo.bytes,
+          width: storedVideo.width,
+          height: storedVideo.height,
+          durationMs: job.partialMontageResult?.outputDurationSeconds ? Math.round(job.partialMontageResult.outputDurationSeconds * 1000) : null,
+          sha256: storedVideo.sha256,
+        });
+        this.db.jobs.transition(job.id, 'SUCCEEDED', {
+          completedAt,
+          errorCode: null,
+          safeErrorMessage: null,
+        });
+      });
+    } catch (err) {
+      // Transaction failed: delete stored file and move to DOWNLOAD_FAILED
+      try {
+        if (fs.existsSync(storedVideo.absPath)) {
+          fs.unlinkSync(storedVideo.absPath);
+        }
+      } catch {
+        // ignore
+      }
+      this.db.jobs.transition(job.id, 'DOWNLOAD_FAILED', {
+        errorCode: 'DOWNLOAD_FAILED',
+        safeErrorMessage: SAFE_ERROR_MESSAGES.DOWNLOAD_FAILED,
+      });
+      this.logger.error('job_asset_insert_failed', {
+        jobId: job.id,
+        sku: job.skuSnapshot,
+        error: (err as PodError)?.code ?? 'DB_ERROR',
+      });
+      await this.emitJobUpdated(job.id);
+      return;
+    }
+
+    const elapsed = Math.max(0, new Date(completedAt).getTime() - new Date(job.createdAt).getTime());
+    this.logger.info('job_succeeded', {
+      jobId: job.id,
+      sku: job.skuSnapshot,
+      durationMs: elapsed,
+    });
+    await this.emitJobUpdated(job.id);
   }
 
   private async emitJobUpdated(jobId: string): Promise<void> {
@@ -1923,7 +2034,7 @@ export class JobOrchestrator extends EventEmitter {
 
     return {
       job,
-      stateLabel: JOB_STATE_LABELS[job.state],
+      stateLabel: jobStateLabel(job),
       category: product?.category ?? '',
       productName: product?.productName ?? null,
       sourceUrl: sourceAsset ? `pod-media://asset/${sourceAsset.id}` : null,
@@ -1957,7 +2068,7 @@ export class JobOrchestrator extends EventEmitter {
 
     return {
       job,
-      stateLabel: JOB_STATE_LABELS[job.state],
+      stateLabel: jobStateLabel(job),
       category: product?.category ?? '',
       productName: product?.productName ?? null,
       sourceUrl: sourceAsset ? `pod-media://asset/${sourceAsset.id}` : null,

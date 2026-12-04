@@ -104,6 +104,20 @@ describe('Library Screen', () => {
     nextActions: ['regenerate'],
   };
 
+  it('exports a legacy job locally and displays its partial-completion label', async () => {
+    const failed: JobView = { ...standardJob, job: { ...standardJob.job, state: 'FAILED_PROVIDER', errorCode: 'OUTPUT_MISSING', attempt: 4 }, videoUrl: null, videoAssetId: null, nextActions: ['use_saved_clips', 'regenerate'] };
+    const completed: JobView = { ...standardJob, job: { ...standardJob.job, attempt: 4, partialMontageResult: { includedClipIndices: [0], failedClipIndex: 1, reason: 'OUTPUT_MISSING', targetDurationSeconds: 8 } }, stateLabel: 'Completed · 1/3 shots' };
+    mockListJobs.mockResolvedValue({ ok: true, data: [failed] });
+    mockApi.jobs.useSavedClips = vi.fn().mockResolvedValue({ ok: true, data: completed });
+    render(<ToastProvider><Library /></ToastProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use saved shots' }));
+    await waitFor(() => expect(mockApi.jobs.useSavedClips).toHaveBeenCalledWith({ jobId: failed.job.id }));
+    expect(await screen.findByText('Completed · 1/3 shots')).toBeDefined();
+    expect(screen.getByText(/Shots 2 could not be generated after their retries/)).toBeDefined();
+    expect(mockApi.jobs.create).not.toHaveBeenCalled();
+    expect(mockApi.jobs.regenerate).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     mockListJobs.mockReset();
     mockListJobs.mockResolvedValue({
@@ -141,6 +155,7 @@ describe('Library Screen', () => {
         regenerate: vi.fn(),
         resolveAmbiguous: vi.fn(),
         retryDownload: vi.fn(),
+        useSavedClips: vi.fn(),
         cancel: vi.fn(),
         setReview: vi.fn(),
         onUpdated: vi.fn().mockReturnValue(() => {}),

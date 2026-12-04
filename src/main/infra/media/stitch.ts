@@ -10,9 +10,23 @@ import type { Logger } from '@shared/services';
  */
 export interface VideoStitcher {
   stitch(input: { firstPath: string; secondPath: string; outputPath: string }): Promise<void>;
-  stitchClips(input: { inputs: StitchClipInput[]; outputPath: string }): Promise<void>;
+  stitchClips(input: { inputs: StitchClipInput[]; outputPath: string; savedClips?: boolean }): Promise<StitchResult | void>;
 }
 export interface StitchClipInput { path: string; fromSec: number; toSec: number; }
+export interface StitchResult { durationSeconds: number; windows: Array<{ fromSec: number; toSec: number }>; }
+
+/** Saved clips exclude the reference-image intro and keep natural playback speed. */
+export function savedClipWindow(input: Pick<StitchClipInput, 'fromSec' | 'toSec'>, durationSec: number, count: number): { fromSec: number; toSec: number } {
+  if (count === 1) {
+    if (durationSec - 2 < 0.5) throw new PodError('VIDEO_STITCH_FAILED', 'The saved clip has no usable footage after its first two seconds.');
+    return { fromSec: 2, toSec: durationSec };
+  }
+  const length = 10 / count;
+  if (durationSec < 2 + length) throw new PodError('VIDEO_STITCH_FAILED', 'A saved clip is too short to export a ten-second video after removing its first two seconds.');
+  const center = (input.fromSec + input.toSec) / 2;
+  const fromSec = Math.max(2, Math.min(center - length / 2, durationSec - length));
+  return { fromSec, toSec: fromSec + length };
+}
 
 export interface ProbedClip {
   width: number;
@@ -208,13 +222,14 @@ export function createFfmpegStitcher(opts: {
               ? e.message
               : 'error';
         opts.logger.error('video_stitch_failed', { reason });
+        if (err instanceof PodError) throw err;
         throw new PodError('VIDEO_STITCH_FAILED');
       }
     },
-    async stitchClips({ inputs, outputPath }) {
+    async stitchClips({ inputs, outputPath, savedClips = false }) {
       let reason = 'error';
       try {
-        const invalidInputCount = inputs.length < 2 || inputs.length > 4;
+        const invalidInputCount = inputs.length < (savedClips ? 1 : 2) || inputs.length > 4;
         if (invalidInputCount) {
           reason = 'bad_inputs';
           throw new Error(reason);
@@ -222,13 +237,13 @@ export function createFfmpegStitcher(opts: {
         const probed: Array<StitchClipInput & { probe: ProbedClip }> = [];
         for (const input of inputs) {
           const probeResult = await probe(input.path);
-          const toSec = Math.min(input.toSec, probeResult.durationSec);
-          const invalidWindow = input.fromSec < 0 || toSec - input.fromSec < 0.5;
+          const window = savedClips ? savedClipWindow(input, probeResult.durationSec, inputs.length) : { fromSec: input.fromSec, toSec: Math.min(input.toSec, probeResult.durationSec) };
+          const invalidWindow = window.fromSec < 0 || window.toSec - window.fromSec < 0.5;
           if (invalidWindow) {
             reason = 'window_out_of_range';
             throw new Error(reason);
           }
-          probed.push({ ...input, toSec, probe: probeResult });
+          probed.push({ ...input, ...window, probe: probeResult });
         }
         await run(opts.ffmpegExe, buildClipStitchArgs({ inputs: probed, outputPath }), timeoutMs);
         if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
@@ -241,6 +256,7 @@ export function createFfmpegStitcher(opts: {
           reason = 'duration_mismatch';
           throw new Error(reason);
         }
+        return { durationSeconds: outputProbe.durationSec, windows: probed.map(({ fromSec, toSec }) => ({ fromSec, toSec })) };
       } catch (err) {
         try {
           fs.rmSync(outputPath, { force: true });

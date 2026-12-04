@@ -45,9 +45,11 @@ export type NewJob = Omit<
   | 'outputMissingRecovery'
   | 'retryNotBefore'
   | 'state'
+  | 'partialMontageResult'
+  | 'failedMontageClips'
   | 'segment'
   | 'segmentAPath'
-    | 'segmentClips'
+  | 'segmentClips'
 > & { state?: JobState };
 
 export type JobPatch = Partial<
@@ -68,6 +70,8 @@ export type JobPatch = Partial<
     | 'segment'
     | 'segmentAPath'
     | 'segmentClips'
+    | 'partialMontageResult'
+    | 'failedMontageClips'
   >
 >;
 

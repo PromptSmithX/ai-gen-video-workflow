@@ -51,8 +51,8 @@ export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = 
   AMBIGUOUS: ['RUNNING', 'FAILED_PROVIDER', 'CANCELLED'],
   FAILED_REFUSED: [],
   FAILED_QUOTA: [],
-  // One manual retry for PROVIDER_ERROR, or bounded recovery after confirmed OUTPUT_MISSING.
-  FAILED_PROVIDER: ['QUEUED'],
+  // Provider retry, bounded OUTPUT_MISSING recovery, or a local export of saved montage shots.
+  FAILED_PROVIDER: ['QUEUED', 'DOWNLOADING'],
   // A completed generation can be downloaded again without a new generation.
   DOWNLOAD_FAILED: ['DOWNLOADING'],
   CANCELLED: [],

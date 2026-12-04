@@ -26,6 +26,7 @@ describe('fakeApi', () => {
     expect(typeof fakeApi.jobs.regenerate).toBe('function');
     expect(typeof fakeApi.jobs.resolveAmbiguous).toBe('function');
     expect(typeof fakeApi.jobs.retryDownload).toBe('function');
+    expect(typeof fakeApi.jobs.useSavedClips).toBe('function');
     expect(typeof fakeApi.jobs.cancel).toBe('function');
     expect(typeof fakeApi.jobs.setReview).toBe('function');
     expect(typeof fakeApi.jobs.onUpdated).toBe('function');

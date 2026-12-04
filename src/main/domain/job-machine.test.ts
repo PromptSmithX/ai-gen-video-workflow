@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { PodError } from '@shared/errors';
 import type { JobState } from '@shared/job-state';
 import type { ProviderCapabilities } from '@shared/provider';
+import { OUTPUT_MISSING_MAX_ATTEMPTS } from '@shared/output-missing-recovery';
 import { assertTransition, isActive, isTerminal, nextActionsFor } from './job-machine';
 
 describe('job-machine', () => {
-  it('uses a four-attempt OUTPUT_MISSING budget and permits local cancellation while waiting', () => {
-    expect(nextActionsFor({ state: 'FAILED_PROVIDER', attempt: 3, errorCode: 'OUTPUT_MISSING' })).toEqual(['retry', 'regenerate']);
-    expect(nextActionsFor({ state: 'FAILED_PROVIDER', attempt: 4, errorCode: 'OUTPUT_MISSING' })).toEqual(['regenerate']);
-    expect(nextActionsFor({ state: 'FAILED_RETRYABLE', attempt: 4, outputMissingRecovery: true })).toEqual(['regenerate']);
+  it('uses the OUTPUT_MISSING retry budget (one generation plus two retries) and permits local cancellation while waiting', () => {
+    expect(OUTPUT_MISSING_MAX_ATTEMPTS).toBe(3);
+    expect(nextActionsFor({ state: 'FAILED_PROVIDER', attempt: OUTPUT_MISSING_MAX_ATTEMPTS - 1, errorCode: 'OUTPUT_MISSING' })).toEqual(['retry', 'regenerate']);
+    expect(nextActionsFor({ state: 'FAILED_PROVIDER', attempt: OUTPUT_MISSING_MAX_ATTEMPTS, errorCode: 'OUTPUT_MISSING' })).toEqual(['regenerate']);
+    expect(nextActionsFor({ state: 'FAILED_RETRYABLE', attempt: OUTPUT_MISSING_MAX_ATTEMPTS, outputMissingRecovery: true })).toEqual(['regenerate']);
     expect(nextActionsFor({ state: 'QUEUED', attempt: 2, outputMissingRecovery: true, retryNotBefore: '2026-12-02T12:00:00Z' }, null)).toEqual(['cancel']);
   });
   describe('assertTransition', () => {

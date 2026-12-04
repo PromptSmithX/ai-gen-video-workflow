@@ -9,6 +9,7 @@ import {
   ffmpegStartFailure,
   parseProbe,
   FFMPEG_UNRUNNABLE_MESSAGE,
+  savedClipWindow,
   type ProbedClip,
 } from './stitch';
 import type { Logger } from '@shared/services';
@@ -20,6 +21,13 @@ const FFPROBE = process.env['FFPROBE_EXE'] ?? 'C:\\ffmpeg\\bin\\ffprobe.exe';
 const hasFfmpeg = fs.existsSync(FFMPEG) && fs.existsSync(FFPROBE);
 
 describe('clip stitcher', () => {
+  it('expands saved-shot windows inside usable footage without including the first two seconds', () => {
+    expect(savedClipWindow({ fromSec: 0, toSec: 3.333 }, 10, 2)).toEqual({ fromSec: 2, toSec: 7 });
+    expect(savedClipWindow({ fromSec: 6.667, toSec: 10 }, 10, 2)).toEqual({ fromSec: 5, toSec: 10 });
+    expect(savedClipWindow({ fromSec: 6.667, toSec: 10 }, 9, 2)).toEqual({ fromSec: 4, toSec: 9 });
+    expect(savedClipWindow({ fromSec: 3, toSec: 6.333 }, 10, 1)).toEqual({ fromSec: 2, toSec: 10 });
+    expect(() => savedClipWindow({ fromSec: 0, toSec: 3 }, 6, 2)).toThrow();
+  });
   it('clip stitch args trim each input to its window, reset timestamps and fade the audio 30 ms at each end', () => {
     const args = buildClipStitchArgs({ inputs: [{ path: 'a.mp4', fromSec: 1, toSec: 3, probe }, { path: 'b.mp4', fromSec: 2, toSec: 4.5, probe }], outputPath: 'out.mp4' });
     const joined = args.join(' ');
@@ -44,6 +52,35 @@ describe('clip stitcher', () => {
 });
 
 describe.skipIf(!hasFfmpeg)('stitch with real ffmpeg', () => {
+  it.each([1, 2])('exports %i saved shots with the image intro removed, natural speed, correct duration and an audio stream', async (count) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saved-montage-'));
+    try {
+      const clip = path.join(dir, 'intro-and-action.mp4');
+      // The red reference-image intro must never appear in the output; blue is the usable footage.
+      execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:size=320x240:rate=24:duration=2', '-f', 'lavfi', '-i', 'color=c=blue:size=320x240:rate=24:duration=8', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-pix_fmt', 'yuv420p', clip]);
+      const audioClip = path.join(dir, 'with-audio.mp4');
+      execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', clip, '-f', 'lavfi', '-i', 'sine=frequency=440:duration=10', '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', audioClip]);
+      const outputPath = path.join(dir, 'saved.mp4');
+      const result = await createFfmpegStitcher({ ffmpegExe: FFMPEG, ffprobeExe: FFPROBE, logger }).stitchClips({
+        inputs: Array.from({ length: count }, (_, index) => ({ path: index === 0 ? clip : audioClip, fromSec: 0, toSec: 3.333 })),
+        outputPath,
+        savedClips: true,
+      });
+      const outputProbe = parseProbe(execFileSync(FFPROBE, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', outputPath], { encoding: 'utf8' }));
+      expect(outputProbe.durationSec).toBeCloseTo(count === 1 ? 8 : 10, 1);
+      expect(outputProbe.hasAudio).toBe(true);
+      expect(result!.windows).toHaveLength(count);
+      expect(result!.windows.every((window) => window.fromSec >= 2)).toBe(true);
+      for (const time of count === 1 ? [0, 7] : [0, 5, 9]) {
+        const pixel = execFileSync(FFMPEG, ['-v', 'error', '-ss', String(time), '-i', outputPath, '-vf', 'scale=1:1', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+        expect(pixel[0]).toBeLessThan(30);
+        expect(pixel[2]).toBeGreaterThan(200);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('stitchClips with real ffmpeg joins three 10 s clips into 10 s with cuts at the window boundaries', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'montage-stitch-'));
     try {

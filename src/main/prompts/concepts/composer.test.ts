@@ -343,4 +343,57 @@ THE MASTER BODY`)).toBe(true);
 `)).toBe(true);
     expect(body).not.toContain(lib.texts.rightsDetail!.trim());
   });
+  it('with a craft block, core precedes the opening, craft follows the script, and mode avoid lines continue the shared list', () => {
+    // Fixture: the placeholder library copied to a temp dir with a craft block declared, loaded through the real loader.
+    const dir = path.join(tempBaseDir, 'lean');
+    fs.cpSync(PLACEHOLDER_DIR, dir, { recursive: true });
+    const craftText = '## HANDS AND FABRIC\n\nFixture craft block for the lean layout.';
+    fs.writeFileSync(path.join(dir, 'craft.md'), craftText);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'library.json'), 'utf8'));
+    manifest.blocks.craft = 'craft.md';
+    fs.writeFileSync(path.join(dir, 'library.json'), JSON.stringify(manifest, null, 2));
+    const res = loadConceptLibrary(dir);
+    if (!('library' in res)) throw new Error(res.warning);
+    const leanLib = res.library;
+    expect(leanLib.texts.craft).toBe(craftText);
+
+    const plan: CreativePlan = {
+      libraryId: leanLib.manifest.id,
+      libraryVersion: leanLib.manifest.version,
+      seed: 42,
+      modeId: 'flat-lay',
+      scriptId: 'smooth-and-point',
+      sceneId: 'bed-surface',
+      castId: 'hands-only',
+      lightingId: 'window-daylight',
+      moodId: 'calm-showcase',
+      shotStructure: 'single',
+      forcedMode: false,
+    };
+    const body = composeConceptBody(leanLib, plan, null);
+    const modeBlock = leanLib.modeBlocks['flat-lay']!;
+    const idx = (text: string) => body.indexOf(text.trim());
+    const order = [
+      idx(leanLib.texts.rights!),
+      idx(leanLib.texts.core.split('{{category_rules}}')[0]!),
+      idx(modeBlock.opening),
+      idx(modeBlock.rules),
+      idx(leanLib.manifest.sections.mood),
+      idx(leanLib.manifest.sections.cast),
+      idx(leanLib.manifest.sections.environment),
+      idx(leanLib.getScriptText('flat-lay', 'smooth-and-point')!),
+      idx(craftText),
+      idx(leanLib.texts.negatives),
+      idx(modeBlock.avoid),
+      idx(leanLib.texts.output),
+    ];
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(body).toContain(`${leanLib.texts.negatives.trim()}\n${modeBlock.avoid.trim()}`);
+
+    // The same library without the craft block keeps the original order: opening before core, no craft text.
+    const original = composeConceptBody(lib, plan, null);
+    expect(original.indexOf(lib.modeBlocks['flat-lay']!.opening.trim())).toBeLessThan(original.indexOf(lib.texts.core.split('{{category_rules}}')[0]!.trim()));
+    expect(original).not.toContain(craftText);
+  });
 });

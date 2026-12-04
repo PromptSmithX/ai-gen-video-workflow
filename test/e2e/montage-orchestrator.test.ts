@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { OUTPUT_MISSING_MAX_ATTEMPTS } from "@shared/output-missing-recovery";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -43,6 +44,7 @@ import { makeMontageFixtureLibrary } from "../helpers/montage-fixture";
 interface StitchCall {
   inputs: StitchClipInput[];
   bytes: Buffer[];
+  savedClips?: boolean;
 }
 interface JobSubmitBody {
   prompt: string;
@@ -231,9 +233,10 @@ describe("Montage Job Orchestrator E2E", () => {
       async stitch() {
         throw new Error("T-shirt must use stitchClips");
       },
-      async stitchClips({ inputs, outputPath }) {
+      async stitchClips({ inputs, outputPath, savedClips }) {
         record.push({
           inputs,
+          savedClips,
           bytes: inputs.map((input) => fs.readFileSync(input.path)),
         });
         if (failTimes-- > 0) throw new PodError("VIDEO_STITCH_FAILED");
@@ -314,13 +317,13 @@ describe("Montage Job Orchestrator E2E", () => {
         expect(job.outputMissingRecovery).toBe(false);
         expect(job.retryNotBefore).toBeNull();
         server.setBehavior('chat_no_video');
-      } else if (job.segment === 2 && job.attempt === 4) server.setBehavior('healthy');
+      } else if (job.segment === 2 && job.attempt === OUTPUT_MISSING_MAX_ATTEMPTS) server.setBehavior('healthy');
     });
     const v = await create(s, 'M-RECOVERY', 'k', r.concept!.plan);
     const done = await waitForJobState(s.db, v.job.id, 'SUCCEEDED');
-    expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(['k','k.b','k.b.a2','k.c','k.c.a2','k.c.a3','k.c.a4']);
+    expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(['k','k.b','k.b.a2','k.c',...Array.from({ length: OUTPUT_MISSING_MAX_ATTEMPTS - 1 }, (_, i) => `k.c.a${i + 2}`)]);
     const parts = splitMontagePrompt(r.text, 3)!;
-    expect(posts().map((request) => jobBody(request).prompt)).toEqual([parts[0],parts[1],parts[1],parts[2],parts[2],parts[2],parts[2]]);
+    expect(posts().map((request) => jobBody(request).prompt)).toEqual([parts[0],parts[1],parts[1],...Array.from({ length: OUTPUT_MISSING_MAX_ATTEMPTS }, () => parts[2])]);
     expect(posts().every((request) => !('conversation_id' in (request.jsonBody as object)))).toBe(true);
     expect(done.creativePlan).toEqual(r.concept!.plan);
     expect(done.segmentClips[0]!.sha256).toBe(firstClipHash);
@@ -352,6 +355,183 @@ describe("Montage Job Orchestrator E2E", () => {
     expect(done.segmentClips[0]).toEqual(saved);
     expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(['k','k.b','k.b.a2','k.c']);
     expect(calls).toHaveLength(1);
+  });
+
+  it.each([[1, 2], [0, 2], [2]])('preserves original shot slots and exports successes at positions %j after skipped shots', async (...indices) => {
+    const successful = indices as number[];
+    const calls: StitchCall[] = [];
+    const s = stack({ stitcher: stitcher(calls) });
+    const sku = `SKIP-${successful.join('-')}`;
+    server.setBehavior(successful.includes(0) ? 'healthy' : 'chat_no_video');
+    s.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.skuSnapshot === sku && view.job.state === 'QUEUED' && view.job.attempt === 0) {
+        server.setBehavior(successful.includes(view.job.segment) ? 'healthy' : 'chat_no_video');
+      }
+    });
+    const plan = render(s, sku).concept!.plan;
+    const v = await create(s, sku, 'skip', plan);
+    const done = await waitForJobState(s.db, v.job.id, 'SUCCEEDED');
+    expect(done.segmentClips.map((clip, index) => clip ? index : null).filter((index) => index !== null)).toEqual(successful);
+    expect(done.partialMontageResult!.includedClipIndices).toEqual(successful);
+    const failed = [0, 1, 2].filter((index) => !successful.includes(index));
+    expect(done.failedMontageClips?.map((clip) => clip.index)).toEqual(failed);
+    expect(done.failedMontageClips?.every((clip) => clip.attempts === OUTPUT_MISSING_MAX_ATTEMPTS)).toBe(true);
+    const expectedKeys = [0, 1, 2].flatMap((index) => {
+      const base = index === 0 ? 'skip' : `skip.${index === 1 ? 'b' : 'c'}`;
+      return successful.includes(index) ? [base] : [base, ...Array.from({ length: OUTPUT_MISSING_MAX_ATTEMPTS - 1 }, (_, i) => `${base}.a${i + 2}`)];
+    });
+    expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(expectedKeys);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.inputs.map((input) => path.basename(input.path))).toEqual(successful.map((index) => `${done.id}-${index + 1}.mp4`));
+    const meta = JSON.parse(fs.readFileSync(s.media.resolve(`${sku}/metadata/${sku}-video-001.json`), 'utf8'));
+    expect(meta.montage.clips.map((clip: { index: number }) => clip.index)).toEqual(successful.map((index) => index + 1));
+  });
+
+  it('resumes at shot 2 after restarting just after shot 1 was skipped, without resetting its retry history', async () => {
+    server.setBehavior('chat_no_video');
+    const calls: StitchCall[] = [];
+    const first = stack({ stitcher: stitcher(calls) });
+    first.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.state === 'QUEUED' && view.job.segment === 1 && view.job.failedMontageClips?.length) first.orchestrator.stop();
+    });
+    const v = await create(first, 'SKIP-RESTART', 'skip-restart', render(first, 'SKIP-RESTART').concept!.plan);
+    for (let tries = 0; first.db.jobs.getById(v.job.id)?.segment !== 1 && tries < 200; tries++) await new Promise((resolve) => setTimeout(resolve, 25));
+    const skipped = first.db.jobs.getById(v.job.id)!;
+    expect(skipped).toMatchObject({ state: 'QUEUED', segment: 1, attempt: 0 });
+    expect(skipped.failedMontageClips).toMatchObject([{ index: 0, attempts: OUTPUT_MISSING_MAX_ATTEMPTS }]);
+    server.setBehavior('healthy');
+    const second = stack({ db: first.db, media: first.media, prompts: first.prompts, stitcher: stitcher(calls) });
+    await second.orchestrator.recover();
+    const done = await waitForJobState(second.db, v.job.id, 'SUCCEEDED');
+    expect(done.partialMontageResult!.includedClipIndices).toEqual([1, 2]);
+    expect(posts().map((request) => request.headers['idempotency-key'])).toEqual(['skip-restart', ...Array.from({ length: OUTPUT_MISSING_MAX_ATTEMPTS - 1 }, (_, i) => `skip-restart.a${i + 2}`), 'skip-restart.b', 'skip-restart.c']);
+  });
+
+  it.each([1, 2])('exports %i saved shots only after every remaining shot exhausts its retries', async (count) => {
+    const calls: StitchCall[] = [];
+    const s = stack({ stitcher: stitcher(calls) });
+    const sku = `PARTIAL-${count}`;
+    const plan = render(s, sku).concept!.plan;
+    s.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.skuSnapshot === sku && view.job.state === 'QUEUED' && view.job.segment === count) server.setBehavior('chat_no_video');
+    });
+    const v = await create(s, sku, `partial-${count}`, plan);
+    const done = await waitForJobState(s.db, v.job.id, 'SUCCEEDED');
+    expect(done.attempt).toBe(OUTPUT_MISSING_MAX_ATTEMPTS);
+    expect(posts()).toHaveLength(count + (3 - count) * OUTPUT_MISSING_MAX_ATTEMPTS);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.savedClips).toBe(true);
+    expect(calls[0]!.inputs).toHaveLength(count);
+    expect(done.partialMontageResult).toMatchObject({ includedClipIndices: Array.from({ length: count }, (_, i) => i), failedClipIndex: count, targetDurationSeconds: count === 1 ? 8 : 10, reason: 'OUTPUT_MISSING' });
+    expect(done.errorCode).toBeNull();
+    expect(done.safeErrorMessage).toBeNull();
+    expect(done.creativePlan).toEqual(plan);
+    const view = await s.orchestrator.getJob(done.id);
+    expect(view.stateLabel).toBe(`Completed · ${count}/3 shots`);
+    expect(view.videoAssetId).not.toBeNull();
+    expect(s.db.assets.listByJob(done.id).filter((asset) => asset.role === 'generated_video')).toHaveLength(1);
+    const meta = JSON.parse(fs.readFileSync(s.media.resolve(`${sku}/metadata/${sku}-video-001.json`), 'utf8'));
+    expect(meta.montage.clips).toHaveLength(count);
+    expect(meta.concept).toMatchObject(plan);
+    expect(meta.partialMontageResult).toEqual(done.partialMontageResult);
+    calls[0]!.bytes.forEach((bytes, i) => expect(bytes).toEqual(fs.readFileSync(s.media.resolve(done.segmentClips[i]!.path))));
+  });
+
+  it('two batch jobs each try all three shots with independent retries per shot', async () => {
+    server.setBehavior('chat_no_video');
+    const calls: StitchCall[] = [];
+    const s = stack({ stitcher: stitcher(calls) });
+    const a = await create(s, 'BATCH-A', 'batch-a', render(s, 'BATCH-A').concept!.plan);
+    const b = await create(s, 'BATCH-B', 'batch-b', render(s, 'BATCH-B').concept!.plan);
+    for (const id of [a.job.id, b.job.id]) {
+      const failed = await waitForJobState(s.db, id, 'FAILED_PROVIDER');
+      expect(failed).toMatchObject({ attempt: OUTPUT_MISSING_MAX_ATTEMPTS, segment: 2, partialMontageResult: null });
+      expect(failed.safeErrorMessage).toContain('All 3 shots were tried');
+      await expect(s.orchestrator.useSavedClips(id)).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    }
+    for (const prefix of ['batch-a', 'batch-b']) expect(posts().filter((p) => String(p.headers['idempotency-key']).startsWith(prefix))).toHaveLength(3 * OUTPUT_MISSING_MAX_ATTEMPTS);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('restarts a reserved local export without downloading or submitting again, and survives an export failure', async () => {
+    const calls: StitchCall[] = [];
+    const first = stack({ stitcher: stitcher(calls) });
+    const sku = 'PARTIAL-RESTART';
+    first.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.skuSnapshot !== sku) return;
+      if (view.job.state === 'QUEUED' && view.job.segment === 1) server.setBehavior('chat_no_video');
+      if (view.job.state === 'DOWNLOADING' && view.job.partialMontageResult) first.orchestrator.stop();
+    });
+    const v = await create(first, sku, 'partial-restart', render(first, sku).concept!.plan);
+    const deadline = Date.now() + 10_000;
+    while (!first.db.jobs.getById(v.job.id)?.partialMontageResult && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    const reserved = first.db.jobs.getById(v.job.id)!;
+    expect(reserved.state).toBe('DOWNLOADING');
+    expect(reserved.partialMontageResult).not.toBeNull();
+    const requests = server.getRequests().filter((request) => request.url.startsWith('/v1/jobs') || request.url.startsWith('/v1/assets')).length;
+    const second = stack({ db: first.db, media: first.media, prompts: first.prompts, stitcher: stitcher(calls, 1) });
+    await second.orchestrator.recover();
+    const failed = await waitForJobState(second.db, v.job.id, 'DOWNLOAD_FAILED');
+    expect(failed.partialMontageResult).toEqual(reserved.partialMontageResult);
+    await second.orchestrator.retryDownload(v.job.id);
+    await waitForJobState(second.db, v.job.id, 'SUCCEEDED');
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.savedClips)).toBe(true);
+    expect(server.getRequests().filter((request) => request.url.startsWith('/v1/jobs') || request.url.startsWith('/v1/assets'))).toHaveLength(requests);
+  });
+
+  it('exports a legacy failed job only on request; repeated requests create one output and no new generation', async () => {
+    const calls: StitchCall[] = [];
+    const s = stack({ stitcher: stitcher(calls) });
+    const sku = 'LEGACY-PARTIAL';
+    s.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.skuSnapshot === sku && view.job.state === 'QUEUED' && view.job.segment === 1) s.orchestrator.stop();
+    });
+    const v = await create(s, sku, 'legacy-partial', render(s, sku).concept!.plan);
+    for (let tries = 0; s.db.jobs.getById(v.job.id)?.segment !== 1 && tries < 200; tries++) await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(s.db.jobs.getById(v.job.id)?.segment).toBe(1);
+    s.db.jobs.transition(v.job.id, 'SUBMITTING', { attempt: 4 });
+    s.db.jobs.transition(v.job.id, 'FAILED_PROVIDER', { errorCode: 'OUTPUT_MISSING' });
+    const second = stack({ db: s.db, media: s.media, prompts: s.prompts, stitcher: stitcher(calls) });
+    await second.orchestrator.recover();
+    const before = await second.orchestrator.getJob(v.job.id);
+    expect(before.job.state).toBe('FAILED_PROVIDER');
+    expect(before.nextActions).toContain('use_saved_clips');
+    const requests = server.getRequests().length;
+    await Promise.all([second.orchestrator.useSavedClips(v.job.id), second.orchestrator.useSavedClips(v.job.id)]);
+    await waitForJobState(s.db, v.job.id, 'SUCCEEDED');
+    await second.orchestrator.useSavedClips(v.job.id);
+    expect(calls).toHaveLength(1);
+    expect(server.getRequests()).toHaveLength(requests);
+    expect(s.db.assets.listByJob(v.job.id).filter((a) => a.role === 'generated_video')).toHaveLength(1);
+  });
+
+  it('keeps saved shots and reports local corruption instead of submitting or silently dropping a shot', async () => {
+    const calls: StitchCall[] = [];
+    const s = stack({ stitcher: stitcher(calls) });
+    const sku = 'PARTIAL-CORRUPT';
+    let original: Buffer | undefined;
+    let clipPath = '';
+    s.orchestrator.on('job:updated', (view: JobView) => {
+      if (view.job.skuSnapshot !== sku) return;
+      if (view.job.state === 'QUEUED' && view.job.segment === 1) server.setBehavior('chat_no_video');
+      if (view.job.state === 'DOWNLOADING' && view.job.partialMontageResult) {
+        clipPath = s.media.resolve(view.job.segmentClips[0]!.path);
+        original = fs.readFileSync(clipPath);
+        fs.writeFileSync(clipPath, 'corrupt');
+      }
+    });
+    const v = await create(s, sku, 'partial-corrupt', render(s, sku).concept!.plan);
+    await waitForJobState(s.db, v.job.id, 'DOWNLOAD_FAILED');
+    expect(calls).toHaveLength(0);
+    s.orchestrator.removeAllListeners('job:updated');
+    fs.writeFileSync(clipPath, original!);
+    const requests = server.getRequests().length;
+    await s.orchestrator.retryDownload(v.job.id);
+    await waitForJobState(s.db, v.job.id, 'SUCCEEDED');
+    expect(server.getRequests()).toHaveLength(requests);
   });
 
   it("montage job: three submits with keys k, k.b, k.c, the same mockup each time and its own clip prompt; one stitch with the plan windows", async () => {
@@ -423,8 +603,8 @@ describe("Montage Job Orchestrator E2E", () => {
       ).toBe(true);
     expect(done.segmentClips).toHaveLength(3);
     done.segmentClips.forEach((clip) => {
-      expect(clip.sha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(clip.providerJobId).not.toBeNull();
+      expect(clip!.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(clip!.providerJobId).not.toBeNull();
     });
     const meta = JSON.parse(
       fs.readFileSync(

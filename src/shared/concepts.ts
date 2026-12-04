@@ -69,7 +69,7 @@ export const ConceptExtraLocationSchema = z.object({ sceneId: ConceptIdSchema, l
 export type ConceptExtraLocation = z.infer<typeof ConceptExtraLocationSchema>;
 export const ConceptMontageClipSchema = z.object({ modeId: ConceptIdSchema, scriptId: ConceptIdSchema, sceneId: ConceptIdSchema.nullable(), castId: ConceptIdSchema.nullable(), lightingId: ConceptIdSchema.nullable(), moodId: ConceptIdSchema.nullable(), window: ConceptMontageWindowSchema });
 export type ConceptMontageClip = z.infer<typeof ConceptMontageClipSchema>;
-export interface ConceptShotMixSummary { defaultShare: number; share: number; montage: boolean; }
+export interface ConceptShotMixSummary { defaultShare: number; share: number; montage: boolean; requiredClips?: 3; }
 
 /** Admin weight overrides: mode id → weight (0 = disabled). Modes missing here keep their library weight. */
 export const ConceptWeightsSchema = z.record(ConceptIdSchema, z.number().min(0).max(1000));
@@ -276,6 +276,12 @@ export const ConceptLibraryManifestSchema = z.object({
      * Master, which leaves barely 250 characters under the 32,000 limit; composed modes have over 12,000 free.
      */
     rightsDetail: ConceptFileSchema.optional(),
+    /**
+     * Optional craft block (hands, fabric physics, people, look and sound). When present, composed modes use the
+     * lean layout: core directly after the rights blocks, before the mode opening, and craft after the script.
+     * A library without it renders exactly as before.
+     */
+    craft: ConceptFileSchema.optional(),
   }),
   shotMix: z.object({ multiShotShare: z.number().int().min(0).max(100) }).optional(),
   shotForbiddenPhrases: z.object({ single: z.array(z.string().min(1).max(200)).max(50).default([]), multi: z.array(z.string().min(1).max(200)).max(50).default([]) }).optional(),

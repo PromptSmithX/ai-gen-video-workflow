@@ -300,6 +300,14 @@ export function registerAllIpcHandlers(container: AppContainer): void {
   });
 
   registerIpcHandler(ipcMain, {
+    channel: IPC.jobsUseSavedClips,
+    schema: JobIdInput,
+    logger,
+    isDev,
+    handler: (input) => container.orchestrator.useSavedClips(input.jobId),
+  });
+
+  registerIpcHandler(ipcMain, {
     channel: IPC.jobsCancel,
     schema: JobIdInput,
     logger,

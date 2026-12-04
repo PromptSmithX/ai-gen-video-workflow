@@ -223,6 +223,7 @@ describe('CreateVideo Screen', () => {
         regenerate: vi.fn(),
         resolveAmbiguous: vi.fn(),
         retryDownload: vi.fn(),
+        useSavedClips: vi.fn(),
         cancel: vi.fn(),
         setReview: vi.fn(),
         onUpdated: vi.fn().mockReturnValue(() => {}),

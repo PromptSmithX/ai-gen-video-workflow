@@ -218,7 +218,7 @@ describe('Concepts Orchestrator E2E', () => {
       const seed = 4242;
       const rendered = stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v2',
+        templateVersion: 'placeholder-v3',
         variables: {
           sku: 'TS-CONC-01',
           product_category: 'T-shirt',
@@ -317,7 +317,7 @@ describe('Concepts Orchestrator E2E', () => {
 
       const validRender = stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v2',
+        templateVersion: 'placeholder-v3',
         variables: {
           sku: 'TS-BAD-01',
           product_category: 'T-shirt',
@@ -401,7 +401,7 @@ describe('Concepts Orchestrator E2E', () => {
             clientRequestId: newId(),
             sourceToken: token,
             templateId: CONCEPT_TEMPLATE_ID,
-            templateVersion: 'placeholder-v2',
+            templateVersion: 'placeholder-v3',
             sku: 'TS-HOODIE-FAIL',
             categoryId: 'hoodie',
           },
@@ -424,7 +424,7 @@ describe('Concepts Orchestrator E2E', () => {
 
       const rendered = stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-          templateVersion: 'placeholder-v2',
+          templateVersion: 'placeholder-v3',
         variables: {
           sku: 'TS-OVERRIDE',
           product_category: 'T-shirt',
@@ -489,7 +489,7 @@ No fake claims, ratings, or badges.`;
 
       const plan1: CreativePlan = {
         libraryId: 'tshirt-concepts',
-            libraryVersion: 'placeholder-v2',
+            libraryVersion: 'placeholder-v3',
         seed: 10,
         modeId: 'flat-lay',
         scriptId: 'smooth-and-point',
@@ -530,7 +530,7 @@ No fake claims, ratings, or badges.`;
         provider: 'muse',
         sourceAssetId: a.id,
         promptTemplateId: 'tshirt-concepts',
-        promptTemplateVersion: 'placeholder-v2',
+        promptTemplateVersion: 'placeholder-v3',
         promptSha256: 'psha1',
         promptOverridden: false,
         durationSeconds: 10,
@@ -566,7 +566,7 @@ No fake claims, ratings, or badges.`;
         provider: 'muse',
         sourceAssetId: a.id,
         promptTemplateId: 'tshirt-concepts',
-        promptTemplateVersion: 'placeholder-v2',
+        promptTemplateVersion: 'placeholder-v3',
         promptSha256: 'psha3',
         promptOverridden: false,
         durationSeconds: 10,
@@ -584,7 +584,7 @@ No fake claims, ratings, or badges.`;
         provider: 'muse',
         sourceAssetId: a.id,
         promptTemplateId: 'tshirt-concepts',
-        promptTemplateVersion: 'placeholder-v2',
+        promptTemplateVersion: 'placeholder-v3',
         promptSha256: 'psha4',
         promptOverridden: false,
         durationSeconds: 10,
@@ -602,7 +602,7 @@ No fake claims, ratings, or badges.`;
       // Rendering calls the conceptHistory function
       stack.prompts.render({
         templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: 'placeholder-v2',
+        templateVersion: 'placeholder-v3',
         variables: {
           sku: 'HIST-SKU',
           product_category: 'T-shirt',
@@ -659,13 +659,16 @@ No fake claims, ratings, or badges.`;
       container.db.close();
     });
 
-    it('conceptMultiShotShare round-trips through updateSettings / getEffectiveAdminSettings and reaches setConceptMultiShotShare, at startup and after the update', async () => {
+    it('retains legacy share settings but requires exactly three shots in the desktop container', async () => {
       const container = createAppContainer({ appPath: path.resolve('.'), userData: tempRoot, documents: tempRoot, isPackaged: false });
       expect(container.getEffectiveAdminSettings().conceptMultiShotShare).toBeNull();
       const updated = await container.updateSettings({ conceptMultiShotShare: 37 });
       expect(updated.conceptMultiShotShare).toBe(37);
       expect(container.getEffectiveAdminSettings().conceptMultiShotShare).toBe(37);
-      expect(container.prompts.listTemplates().find((t) => t.id === CONCEPT_TEMPLATE_ID)?.conceptShotMix?.share).toBe(37);
+      expect(container.prompts.listTemplates().find((t) => t.id === CONCEPT_TEMPLATE_ID)?.conceptShotMix).toMatchObject({ share: 100, requiredClips: 3 });
+      const preview = container.prompts.render({ templateId: CONCEPT_TEMPLATE_ID, variables: { sku: 'THREE-SHOTS', product_category: 'T-shirt' }, categoryGroup: 'apparel', maxChars: 32000, supportsDuration: false, supportsAspectRatio: false, concept: { seed: 42 } });
+      expect(preview.errors).toEqual([]);
+      expect(preview.concept?.plan.montage?.clips).toHaveLength(3);
       container.orchestrator.stop(); container.db.close();
     });
   });

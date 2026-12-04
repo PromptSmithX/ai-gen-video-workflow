@@ -37,6 +37,34 @@ describe('montage service', () => {
     expect(rendered.text).toBe(joinMontagePrompt(parts!));
   });
 
+  it('desktop policy always renders three shots despite old share settings, and refuses a supplied one-shot plan', () => {
+    const { fixture, args } = setup();
+    const service = createPromptService({ builtinDir: path.resolve('prompts'), adminDir: path.join(fixture.dir, 'policy-admin'), conceptLibraryDir: fixture.dir, requiredMontageClips: 3 });
+    for (const share of [0, 30, 70, 100]) {
+      service.setConceptMultiShotShare(share);
+      for (let seed = 0; seed < 12; seed++) {
+        const preview = service.render({ ...args, concept: { seed } });
+        expect(preview.errors).toEqual([]);
+        expect(preview.concept!.plan.montage!.clips).toHaveLength(3);
+        expect(splitMontagePrompt(preview.text, 3)).toHaveLength(3);
+        expect(service.render({ ...args, concept: { plan: preview.concept!.plan } }).text).toBe(preview.text);
+      }
+    }
+    const summary = service.listTemplates().find((item) => item.id === CONCEPT_TEMPLATE_ID)!;
+    expect(summary.conceptShotMix).toMatchObject({ share: 100, requiredClips: 3 });
+    const plan = service.render({ ...args, concept: { seed: 42 } }).concept!.plan;
+    expect(service.render({ ...args, concept: { plan: montageClipPlan(plan, 0) } }).errors.length).toBeGreaterThan(0);
+  });
+
+  it('desktop policy provides a three-shot recipe when only the placeholder library is installed', () => {
+    const { fixture, args } = setup();
+    const service = createPromptService({ builtinDir: path.resolve('prompts'), adminDir: path.join(fixture.dir, 'fallback-admin'), conceptLibraryDir: path.resolve('prompts/concepts/tshirt'), requiredMontageClips: 3 });
+    service.setConceptMultiShotShare(0);
+    const rendered = service.render({ ...args, concept: { seed: 21 } });
+    expect(rendered.errors).toEqual([]);
+    expect(rendered.concept!.plan.montage!.clips).toHaveLength(3);
+  });
+
   it('a clip over maxChars fails with a suffixed PROMPT_TOO_LONG error while the total may exceed maxChars; chars is the longest clip', () => {
     const { service, args } = setup();
     const initial = service.render({ ...args, concept: { seed: 42 } });

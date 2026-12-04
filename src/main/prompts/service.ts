@@ -45,6 +45,8 @@ export interface CreatePromptServiceOptions {
   companyMasterPath?: string | null;
   conceptLibraryDir?: string | null;
   conceptHistory?: () => CreativePlan[];
+  /** Desktop apparel videos always plan exactly three independently generated shots. */
+  requiredMontageClips?: 3;
 }
 
 export interface PromptServiceInstance extends PromptService {
@@ -319,6 +321,15 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     }
   }
 
+  if (loadedLib && opts.requiredMontageClips && !loadedLib.manifest.montage) {
+    const modes = loadedLib.manifest.modes.filter((mode) => mode.scripts.some((script) => script.shotStructure === 'single')).map((mode) => mode.id);
+    loadedLib.manifest.montage = {
+      sourceSeconds: 10,
+      defaultWindow: { from: 6.667, to: 10 },
+      recipes: [{ id: 'three-shot-apparel', label: 'Three-shot apparel video', weight: 1, clips: Array.from({ length: 3 }, () => ({ modes: [...modes] })) }],
+    };
+  }
+
   function isModeAvailable(modeId: string): boolean {
     if (!loadedLib) return false;
     const mode = loadedLib.manifest.modes.find((m) => m.id === modeId);
@@ -355,6 +366,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
   const planInputs = (extra: Record<string, unknown> = {}) => ({
     multiShotShare: conceptMultiShotShare,
+    requiredClipCount: opts.requiredMontageClips,
     isScriptAvailable,
     ...extra,
   });
@@ -519,9 +531,10 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           note: loadedLib.manifest.note ?? null,
           conceptModes,
           conceptShotMix: {
-            defaultShare: loadedLib.manifest.shotMix?.multiShotShare ?? 0,
-            share: conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0,
+            defaultShare: opts.requiredMontageClips ? 100 : loadedLib.manifest.shotMix?.multiShotShare ?? 0,
+            share: opts.requiredMontageClips ? 100 : conceptMultiShotShare ?? loadedLib.manifest.shotMix?.multiShotShare ?? 0,
             montage: Boolean(loadedLib.manifest.montage),
+            ...(opts.requiredMontageClips ? { requiredClips: opts.requiredMontageClips } : {}),
           },
         });
       }
@@ -549,7 +562,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           isDefault: true,
           createdAt: null,
           note: loadedLib.manifest.note ?? null,
-          body: generateOverviewBody(loadedLib.manifest, conceptWeights, conceptMultiShotShare),
+          body: generateOverviewBody(loadedLib.manifest, conceptWeights, opts.requiredMontageClips ? 100 : conceptMultiShotShare),
         };
       }
 
@@ -603,6 +616,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         if (args.concept?.plan) {
           const plan = args.concept.plan;
           const structureChecks = validatePlanStructure(loadedLib, plan, isModeAvailable, isScriptAvailable);
+          if (opts.requiredMontageClips && plan.montage?.clips.length !== opts.requiredMontageClips) {
+            structureChecks.push({ id: 'montage_valid', label: 'Apparel videos require exactly three shots', passed: false });
+          }
           if (structureChecks.some((c) => !c.passed)) {
             return {
               text: '',
@@ -779,7 +795,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             }
           }
 
-          if (!passed && isModeAvailable('held-review')) {
+          if (!passed && !opts.requiredMontageClips && isModeAvailable('held-review')) {
             const heldSeed = nextSeed(retryRng);
             const heldPlan = planConcept(loadedLib, {
               seed: heldSeed,

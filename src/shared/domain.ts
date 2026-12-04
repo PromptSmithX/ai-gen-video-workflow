@@ -112,12 +112,17 @@ export interface Job {
   safeErrorMessage: string | null;
   /**
    * Two-clip calendar jobs (`calendar-review-2clip`): 0 = clip A (front cover), 1 = clip B (inside page).
-   * Always 0 for every other job.
+   * Montage jobs: original zero-based shot index, including shots that were skipped after exhausting retries.
+   * Always 0 for single-clip jobs.
    */
   segment: number;
   /** Two-clip jobs: library-relative path of the downloaded clip A, set when the job moves on to clip B. */
   segmentAPath: string | null;
-  segmentClips: SegmentClip[];
+  /** Original shot slots; null means that shot has no saved output. */
+  segmentClips: Array<SegmentClip | null>;
+  failedMontageClips?: FailedMontageClip[];
+  /** Persisted local export request/result; absent on jobs created before partial montage support. */
+  partialMontageResult?: PartialMontageResult | null;
   /**
    * Concept-template jobs (`tshirt-concepts`): the creative plan the prompt was composed from (traceability +
    * anti-repeat). Regenerate copies it. null/absent for every other job.
@@ -128,6 +133,23 @@ export interface Job {
 }
 
 export interface SegmentClip { path: string; providerJobId: string | null; providerAssetId: string | null; sha256: string; }
+
+export interface FailedMontageClip {
+  index: number;
+  attempts: number;
+  reason: 'OUTPUT_MISSING';
+  providerJobId: string | null;
+}
+
+export interface PartialMontageResult {
+  /** Zero-based indices into the original creative plan; never renumber the saved clips. */
+  includedClipIndices: number[];
+  failedClipIndex: number;
+  reason: ErrorCode;
+  targetDurationSeconds: number;
+  outputDurationSeconds?: number;
+  windows?: Array<{ fromSec: number; toSec: number }>;
+}
 
 export interface Asset {
   id: string;

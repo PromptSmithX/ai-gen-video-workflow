@@ -67,8 +67,12 @@ function validateLibraryDir(dir: string): ConceptLibraryManifest {
   const core = read(dir, lib.blocks.core);
   expect(core.match(/\{\{\s*category_rules\s*\}\}/g)?.length).toBe(1);
   expect(core.replace(/\{\{\s*category_rules\s*\}\}/, '')).not.toMatch(/\{\{|\}\}/);
-  // The core alone carries all 8 quality rules, so every composed mode passes them.
-  expect(checkQuality(core.replace(/\{\{\s*category_rules\s*\}\}/, '')).checks.filter((c) => !c.passed)).toEqual([]);
+  // The shared blocks carry all 8 quality rules, so every composed mode passes them whatever its mode text says:
+  // the core alone in the original layout, or core + craft + negatives + output in the lean layout (blocks.craft).
+  const sharedQualityText = lib.blocks.craft
+    ? [core, read(dir, lib.blocks.craft), read(dir, lib.blocks.negatives), read(dir, lib.blocks.output)].join('\n\n')
+    : core;
+  expect(checkQuality(sharedQualityText.replace(/\{\{\s*category_rules\s*\}\}/, '')).checks.filter((c) => !c.passed)).toEqual([]);
 
   const shared = [read(dir, lib.blocks.negatives), read(dir, lib.blocks.output)];
   for (const kind of CONCEPT_OPTION_KINDS) for (const o of lib.options[kind]) shared.push(o.text);

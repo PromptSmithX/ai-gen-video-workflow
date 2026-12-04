@@ -68,9 +68,10 @@ export interface StagedImage {
 
 export type JobNextAction =
   | 'none'
-  | 'retry' // Eligible failed submission; OUTPUT_MISSING has a four-attempt per-clip limit.
+  | 'retry' // Eligible failed submission; OUTPUT_MISSING has a four-retry per-shot limit.
   | 'check_ambiguous' // AMBIGUOUS: reconcile or mark failed — never auto resubmit
   | 'retry_download' // DOWNLOAD_FAILED
+  | 'use_saved_clips' // Local-only export of an unsuccessful montage's saved clips.
   | 'regenerate' // terminal states: new job after explicit confirm
   | 'cancel'; // only when provider canCancel and job is RUNNING/QUEUED
 
@@ -236,6 +237,7 @@ export interface PodApi {
     regenerate(input: z.infer<typeof RegenerateJobInput>): Promise<IpcResult<JobView>>;
     resolveAmbiguous(input: z.infer<typeof ResolveAmbiguousInput>): Promise<IpcResult<JobView>>;
     retryDownload(input: z.infer<typeof JobIdInput>): Promise<IpcResult<JobView>>;
+    useSavedClips(input: z.infer<typeof JobIdInput>): Promise<IpcResult<JobView>>;
     cancel(input: z.infer<typeof JobIdInput>): Promise<IpcResult<JobView>>;
     setReview(input: z.infer<typeof SetReviewInput>): Promise<IpcResult<JobView>>;
     /** Push updates; returns unsubscribe. */
