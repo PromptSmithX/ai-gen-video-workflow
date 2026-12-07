@@ -215,7 +215,7 @@ export function loadConceptLibrary(dir: string, expectedId = CONCEPT_TEMPLATE_ID
     }
 
     if (manifest.id !== expectedId) {
-      return { warning: `Concept library id must be ${expectedId}` };
+      return { warning: expectedId === CONCEPT_TEMPLATE_ID ? FIXED_WARNING : `Concept library id must be ${expectedId}` };
     }
 
     // Unique ids for modes
