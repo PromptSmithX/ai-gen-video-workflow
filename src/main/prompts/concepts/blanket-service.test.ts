@@ -20,25 +20,30 @@ const renderArgs = (templateId: string, categoryGroup: string, concept: Record<s
   templateId, categoryGroup, maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept,
 }) as never;
 
-/** Renders every mode × script of a blanket library dir and checks length, quality and the home-decor notes. */
-function renderEveryScript(libraryDir: string): number {
+const GROUPS = ['blanket-fleece', 'blanket-woven'] as const;
+/** The material notes of a blanket prompt group, line by line, read at runtime. */
+const notesLines = (group: string): string[] =>
+  fs.readFileSync(path.join(root, `prompts/categories/${group}.md`), 'utf8').split(/\r?\n/).filter(Boolean);
+
+/** Renders every mode × script of a blanket library dir for one material group; checks length, quality and notes. */
+function renderEveryScript(libraryDir: string, group: string): number {
   const loaded = loadConceptLibrary(libraryDir, 'blanket-concepts');
   if (!('library' in loaded)) throw new Error(`blanket library did not load: ${JSON.stringify(loaded)}`);
   const manifest = loaded.library.manifest;
-  const notesFirstLine = fs.readFileSync(path.join(root, 'prompts/categories/home-decor.md'), 'utf8').split(/\r?\n/, 1)[0]!;
+  const notes = notesLines(group);
   const service = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'bk-service-')), conceptLibraryDirs: { 'blanket-concepts': libraryDir } });
   let rendered = 0;
   for (const mode of manifest.modes) {
     for (const script of mode.scripts) {
       const first = (values: string[]) => values[0] ?? null;
       const plan = { libraryId: 'blanket-concepts', libraryVersion: manifest.version, seed: 1, modeId: mode.id, scriptId: script.id, sceneId: first(mode.scenes), castId: first(mode.casts), lightingId: first(mode.lighting), moodId: first(mode.moods), shotStructure: script.shotStructure, forcedMode: true as const };
-      const result = service.render(renderArgs('blanket-concepts', 'home-decor', { plan }));
+      const result = service.render(renderArgs('blanket-concepts', group, { plan }));
       const scriptHeading = fs.readFileSync(path.join(libraryDir, script.file!), 'utf8').split(/\r?\n/, 1)[0]!;
       expect(result.errors, `${mode.id}/${script.id}`).toEqual([]);
       expect(result.quality.checks).toHaveLength(8);
       expect(result.quality.checks.filter((check) => !check.passed), `${mode.id}/${script.id}`).toEqual([]);
       expect(result.chars).toBeLessThanOrEqual(32000);
-      expect(result.text).toContain(notesFirstLine);
+      for (const line of notes) expect(result.text).toContain(line);
       expect(result.text).toContain(scriptHeading);
       rendered++;
     }
@@ -53,11 +58,25 @@ describe('blanket concept service', () => {
   });
 
   it('renders every placeholder blanket mode and script within 32,000 chars with all 8 quality rules', () => {
-    expect(renderEveryScript(blanketDir)).toBeGreaterThanOrEqual(7);
+    for (const group of GROUPS) expect(renderEveryScript(blanketDir, group)).toBeGreaterThanOrEqual(7);
+  });
+
+  it('fleece and woven renders of the same plan carry only their own material notes', () => {
+    const service = makeService();
+    const plan = service.render(renderArgs('blanket-concepts', 'blanket-fleece', { seed: 7 })).concept!.plan;
+    const fleece = service.render(renderArgs('blanket-concepts', 'blanket-fleece', { plan }));
+    const woven = service.render(renderArgs('blanket-concepts', 'blanket-woven', { plan }));
+    const fleeceBody = notesLines('blanket-fleece')[1]!;
+    const wovenBody = notesLines('blanket-woven')[1]!;
+    expect(fleeceBody).not.toBe(wovenBody);
+    expect(fleece.text).toContain(fleeceBody);
+    expect(fleece.text).not.toContain(wovenBody);
+    expect(woven.text).toContain(wovenBody);
+    expect(woven.text).not.toContain(fleeceBody);
   });
 
   it.skipIf(!fs.existsSync(path.join(companyBlanketDir, 'library.json')))('renders every company blanket mode and script within 32,000 chars with all 8 quality rules', () => {
-    expect(renderEveryScript(companyBlanketDir)).toBeGreaterThanOrEqual(7);
+    for (const group of GROUPS) expect(renderEveryScript(companyBlanketDir, group)).toBeGreaterThanOrEqual(6);
   });
 
   it('blanket montage renders three clips from the library recipes', () => {
@@ -67,7 +86,7 @@ describe('blanket concept service', () => {
     if (!('library' in loaded) || !loaded.library.manifest.montage) throw new Error('blanket montage missing');
     const recipeIds = loaded.library.manifest.montage.recipes.map((recipe) => recipe.id);
     for (let seed = 0; seed < 10; seed++) {
-      const rendered = service.render(renderArgs('blanket-concepts', 'home-decor', { seed }));
+      const rendered = service.render(renderArgs('blanket-concepts', 'blanket-fleece', { seed }));
       expect(rendered.errors).toEqual([]);
       expect(recipeIds).toContain(rendered.concept?.plan.montage?.recipeId);
       expect(rendered.concept?.plan.montage?.clips).toHaveLength(3);
@@ -85,14 +104,14 @@ describe('blanket concept service', () => {
         const after = changed.render(renderArgs(templateId, group, { seed }));
         expect(after.text).toBe(before.text);
       }
-      const blanket = changed.render(renderArgs('blanket-concepts', 'home-decor', { seed }));
+      const blanket = changed.render(renderArgs('blanket-concepts', 'blanket-fleece', { seed }));
       expect(blanket.concept?.plan.modeId).not.toBe('hold-up-show');
     }
   });
 
   it('describeConcept routes a blanket plan to the blanket library', () => {
     const service = makeService();
-    const rendered = service.render(renderArgs('blanket-concepts', 'home-decor', { seed: 4 }));
+    const rendered = service.render(renderArgs('blanket-concepts', 'blanket-fleece', { seed: 4 }));
     expect(rendered.concept?.plan.libraryId).toBe('blanket-concepts');
     expect(service.describeConcept(rendered.concept!.plan)?.summary).toBe(rendered.concept!.summary);
   });

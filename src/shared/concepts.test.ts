@@ -217,6 +217,15 @@ describe('concept template registry', () => {
     expect(isConceptPairValid('giftwrap-concepts', 'blanket')).toBe(false);
   });
 
+  it('woven-blanket uses the blanket concept template and no other', () => {
+    expect(isConceptCategory('woven-blanket')).toBe(true);
+    expect(conceptTemplateIdForCategory('woven-blanket')).toBe('blanket-concepts');
+    expect(getConceptTemplateDef('blanket-concepts')?.categoryIds).toEqual(['blanket', 'woven-blanket']);
+    expect(isConceptPairValid('blanket-concepts', 'woven-blanket')).toBe(true);
+    expect(isConceptPairValid(CONCEPT_TEMPLATE_ID, 'woven-blanket')).toBe(false);
+    expect(isConceptPairValid('giftwrap-concepts', 'woven-blanket')).toBe(false);
+  });
+
   it("isConceptPairValid rejects a concept template paired with another template's category", () => {
     expect(isConceptPairValid(CONCEPT_TEMPLATE_ID, 'wrapping-paper')).toBe(false);
     expect(isConceptPairValid('giftwrap-concepts', 't-shirt')).toBe(false);

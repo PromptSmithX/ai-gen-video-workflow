@@ -419,9 +419,13 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
 
   const simpleConceptChoices = simple
     ? CONCEPT_TEMPLATES.map((definition) => {
-        const category = categories.find((candidate) => candidate.id === definition.categoryIds[0]);
+        // Every category of the template that exists here, in registry order; the first one is the default.
+        const variants = definition.categoryIds
+          .map((id) => categories.find((candidate) => candidate.id === id))
+          .filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== undefined);
+        const category = variants[0];
         const template = findConceptTemplate(templates, definition.id);
-        return category && template ? { definition, category, template } : null;
+        return category && template ? { definition, category, template, variants } : null;
       }).filter((choice): choice is NonNullable<typeof choice> => choice !== null)
     : [];
 
@@ -430,6 +434,16 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
     if (!choice) return;
     setSelectedCategoryId(choice.category.id);
     setSelectedTemplateKey(makeTemplateKey(choice.template));
+    setConceptSeed(generateConceptSeed());
+    setLastConceptPlan(null);
+    setLastConceptView(null);
+  };
+
+  // Material variants (e.g. fleece / woven blanket) of the selected product: same template, another category.
+  const simpleVariants = simpleConceptChoices.find((choice) => choice.definition.id === selectedTemplate?.id)?.variants ?? [];
+  const handleSimpleVariantChange = (categoryId: string) => {
+    if (categoryId === selectedCategoryId) return;
+    setSelectedCategoryId(categoryId);
     setConceptSeed(generateConceptSeed());
     setLastConceptPlan(null);
     setLastConceptView(null);
@@ -885,6 +899,20 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
                     onClick={() => handleSimpleProductChange(choice.definition.id)}
                   >
                     {choice.definition.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {simple && simpleVariants.length > 1 && (
+              <div className="segmented-control" data-testid="simple-variant-toggle">
+                {simpleVariants.map((variant) => (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    aria-pressed={selectedCategoryId === variant.id}
+                    onClick={() => handleSimpleVariantChange(variant.id)}
+                  >
+                    {en.create.form.productVariants[variant.id] ?? variant.label}
                   </button>
                 ))}
               </div>

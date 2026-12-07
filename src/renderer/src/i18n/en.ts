@@ -103,6 +103,8 @@ export const en = {
       templatePlaceholderBadge: 'PLACEHOLDER',
       templatePlaceholderWarning: 'This template is an unverified placeholder.',
       promptBlocked: 'This video cannot be generated with the current settings. Please contact an administrator.',
+      /** Simple-mode material toggle labels, by category id (a category without an entry shows its own label). */
+      productVariants: { blanket: 'Fleece', 'woven-blanket': 'Woven' } as Record<string, string>,
       conceptCategoryMissing: 'T-shirt videos are not available on this installation; contact an administrator.',
       duration: 'Duration',
       selectDuration: 'Select duration…',

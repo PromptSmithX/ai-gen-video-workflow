@@ -1297,7 +1297,8 @@ describe('CreateVideo Screen', () => {
     mockApi.catalog.listCategories = vi.fn().mockResolvedValue({ ok: true, data: [
       { id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' },
       { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' },
-      { id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' },
+      { id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' },
+      { id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' },
     ] });
     const templates = [{ id: 'tshirt-concepts', version: 'v1', title: 'T-shirt concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes: [] as never[] }, ...(includeGiftwrap ? [{ id: 'giftwrap-concepts', version: 'v1', title: 'Wrapping paper concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes: [] as never[] }] : []), ...(includeBlanket ? [{ id: 'blanket-concepts', version: 'v1', title: 'Blanket concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes: [] as never[] }] : [])];
     mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: templates });
@@ -1338,6 +1339,38 @@ describe('CreateVideo Screen', () => {
     await waitFor(() => expect(mockJobCreate).toHaveBeenCalled());
     expect(mockJobCreate.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'blanket', templateId: 'blanket-concepts' }));
     expect(mockPromptPreview.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'blanket', templateId: 'blanket-concepts' }));
+  });
+
+  it('simple mode blanket defaults to fleece', async () => {
+    configureSimpleConcepts(true, true);
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('simple-product-toggle')).toBeDefined());
+    expect(screen.queryByTestId('simple-variant-toggle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Blanket' }));
+    const variants = await screen.findByTestId('simple-variant-toggle');
+    expect(within(variants).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fleece', 'Woven']);
+    expect(within(variants).getByRole('button', { name: 'Fleece' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(mockPromptPreview.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'blanket', templateId: 'blanket-concepts' })));
+  });
+
+  it('simple mode variant toggle to woven creates the job with woven-blanket and blanket-concepts', async () => {
+    configureSimpleConcepts(true, true);
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('simple-product-toggle')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: 'Blanket' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Woven' }));
+    fireEvent.click(screen.getByRole('button', { name: /Browse/i }));
+    fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'BK-002' } });
+    await waitFor(() => expect((screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Generate video/i }));
+    await waitFor(() => expect(mockJobCreate).toHaveBeenCalled());
+    expect(mockJobCreate.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'woven-blanket', templateId: 'blanket-concepts' }));
+    expect(mockPromptPreview.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'woven-blanket', templateId: 'blanket-concepts' }));
+    // Leaving Blanket and coming back starts again on fleece.
+    fireEvent.click(screen.getByRole('button', { name: 'T-shirt' }));
+    expect(screen.queryByTestId('simple-variant-toggle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Blanket' }));
+    expect(within(await screen.findByTestId('simple-variant-toggle')).getByRole('button', { name: 'Fleece' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('simple mode shows no Blanket choice when the blanket template is not listed', async () => {

@@ -36,7 +36,7 @@ export interface ConceptTemplateDef {
 export const CONCEPT_TEMPLATES: readonly ConceptTemplateDef[] = [
   { id: CONCEPT_TEMPLATE_ID, dir: 'tshirt', categoryIds: ['t-shirt'], label: 'T-shirt' },
   { id: GIFTWRAP_CONCEPT_TEMPLATE_ID, dir: 'giftwrap', categoryIds: ['wrapping-paper'], label: 'Wrapping paper' },
-  { id: BLANKET_CONCEPT_TEMPLATE_ID, dir: 'blanket', categoryIds: ['blanket'], label: 'Blanket' },
+  { id: BLANKET_CONCEPT_TEMPLATE_ID, dir: 'blanket', categoryIds: ['blanket', 'woven-blanket'], label: 'Blanket' },
 ];
 
 /** Category labels used in concept pair error messages. */
@@ -44,6 +44,7 @@ const CONCEPT_CATEGORY_LABELS: Readonly<Record<string, string>> = {
   't-shirt': 'T-shirt',
   'wrapping-paper': 'Wrapping Paper',
   blanket: 'Blanket',
+  'woven-blanket': 'Woven Blanket',
 };
 
 /** Category ids whose default template is the concept template. Every other category keeps its current default. */

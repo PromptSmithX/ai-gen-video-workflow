@@ -404,12 +404,13 @@ LOG_RETENTION_DAYS=14
   describe('categories normalization and merge', () => {
     it('appends wrapping-paper to a stored category list that lacks it', () => {
       const config = loadConfig({ env: {}, settings: { categories: [{ id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' }] }, paths: dummyPaths, isDev: false });
-      expect(config.categories.at(-2)).toEqual({ id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' });
+      expect(config.categories.at(-3)).toEqual({ id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' });
     });
 
     it('appends blanket to a stored category list that lacks it', () => {
       const config = loadConfig({ env: {}, settings: { categories: [{ id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' }] }, paths: dummyPaths, isDev: false });
-      expect(config.categories.at(-1)).toEqual({ id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' });
+      expect(config.categories.at(-2)).toEqual({ id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' });
+      expect(config.categories.at(-1)).toEqual({ id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' });
       expect(config.categories.filter((c) => c.id === 'blanket')).toHaveLength(1);
     });
 
@@ -419,10 +420,24 @@ LOG_RETENTION_DAYS=14
       expect(config.categories.filter((c) => c.id === 'blanket')).toEqual(categories);
     });
 
+    it('migrates the pre-0.2.8 home-decor blanket to blanket-fleece', () => {
+      const categories = [{ id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' as const }, { id: 'pillow', label: 'Pillow', promptGroup: 'home-decor' as const }];
+      const config = loadConfig({ env: {}, settings: { categories }, paths: dummyPaths, isDev: false });
+      expect(config.categories.find((c) => c.id === 'blanket')).toEqual({ id: 'blanket', label: 'Blanket', promptGroup: 'blanket-fleece' });
+      expect(config.categories.find((c) => c.id === 'pillow')?.promptGroup).toBe('home-decor');
+    });
+
+    it('appends woven-blanket to a stored category list that lacks it', () => {
+      const config = loadConfig({ env: {}, settings: { categories: [{ id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' }] }, paths: dummyPaths, isDev: false });
+      expect(config.categories.filter((c) => c.id === 'woven-blanket')).toEqual([{ id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' }]);
+      const withWoven = loadConfig({ env: {}, settings: { categories: [{ id: 'woven-blanket', label: 'Dệt', promptGroup: 'blanket-woven' }] }, paths: dummyPaths, isDev: false });
+      expect(withWoven.categories.filter((c) => c.id === 'woven-blanket')).toEqual([{ id: 'woven-blanket', label: 'Dệt', promptGroup: 'blanket-woven' }]);
+    });
+
     it('keeps a stored list that already has a gift-wrap category untouched', () => {
       const categories = [{ id: 'custom-wrap', label: 'Custom Wrap', promptGroup: 'gift-wrap' as const }];
       const config = loadConfig({ env: {}, settings: { categories }, paths: dummyPaths, isDev: false });
-      expect(config.categories).toEqual([...categories, { id: 'desk-calendar', label: 'Desk Calendar', promptGroup: 'calendar' }, { id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' }]);
+      expect(config.categories).toEqual([...categories, { id: 'desk-calendar', label: 'Desk Calendar', promptGroup: 'calendar' }, { id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' }, { id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' }]);
     });
     it('fresh config has desk-calendar category by default', () => {
       const config = loadConfig({
@@ -451,7 +466,7 @@ LOG_RETENTION_DAYS=14
         isDev: false,
       });
 
-      expect(config.categories).toHaveLength(6);
+      expect(config.categories).toHaveLength(7);
       expect(config.categories[0]).toEqual(legacyList[0]);
       expect(config.categories[1]).toEqual(legacyList[1]);
       expect(config.categories[2]).toEqual(legacyList[2]);
@@ -461,7 +476,8 @@ LOG_RETENTION_DAYS=14
         promptGroup: 'calendar',
       });
       expect(config.categories[4]).toEqual({ id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' });
-      expect(config.categories[5]).toEqual({ id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' });
+      expect(config.categories[5]).toEqual({ id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' });
+      expect(config.categories[6]).toEqual({ id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' });
     });
 
     it('stored list already containing desk-calendar (even with edited label) is untouched', () => {
@@ -477,8 +493,8 @@ LOG_RETENTION_DAYS=14
         isDev: false,
       });
 
-      expect(config.categories).toHaveLength(4);
-      expect(config.categories).toEqual([...storedWithDeskCal, { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, { id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' }]);
+      expect(config.categories).toHaveLength(5);
+      expect(config.categories).toEqual([...storedWithDeskCal, { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, { id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' }, { id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' }]);
       expect(config.categories[0]?.label).toBe('Renamed Desk Calendar');
     });
 
@@ -495,8 +511,8 @@ LOG_RETENTION_DAYS=14
         isDev: false,
       });
 
-      expect(config.categories).toHaveLength(4);
-      expect(config.categories).toEqual([...customCalendar, { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, { id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' }]);
+      expect(config.categories).toHaveLength(5);
+      expect(config.categories).toEqual([...customCalendar, { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, { id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' }, { id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' }]);
       expect(config.categories.some((c) => c.id === 'desk-calendar')).toBe(false);
     });
 
@@ -539,7 +555,7 @@ LOG_RETENTION_DAYS=14
         isDev: false,
       });
 
-      expect(config.categories).toEqual([...validCalendar, { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, { id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' }]);
+      expect(config.categories).toEqual([...validCalendar, { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, { id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' }, { id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' }]);
     });
   });
 });

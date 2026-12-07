@@ -106,7 +106,7 @@ export function assertDataDir(dataDir: string): void {
 const categorySchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
-  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'gift-wrap', 'other']),
+  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'gift-wrap', 'blanket-fleece', 'blanket-woven', 'other']),
 });
 
 const numberBoundsSchema = z.object({
@@ -411,6 +411,15 @@ export function loadConfig(args: {
     if (!categories.some((c) => c.id === 'blanket')) {
       const defaultBlanket = DEFAULT_CATEGORIES.find((c) => c.id === 'blanket');
       if (defaultBlanket) categories = [...categories, defaultBlanket];
+    }
+    // Before fleece/woven split the default blanket used the home-decor notes: move exactly that entry to the fleece
+    // notes. A blanket an admin put in another group keeps it.
+    categories = categories.map((c) =>
+      c.id === 'blanket' && c.promptGroup === 'home-decor' ? { ...c, promptGroup: 'blanket-fleece' } : c,
+    );
+    if (!categories.some((c) => c.id === 'woven-blanket')) {
+      const defaultWoven = DEFAULT_CATEGORIES.find((c) => c.id === 'woven-blanket');
+      if (defaultWoven) categories = [...categories, defaultWoven];
     }
   }
 
