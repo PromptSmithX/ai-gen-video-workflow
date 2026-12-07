@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { safeStorage } from 'electron';
 import { nextDatedSku } from '@shared/domain';
+import { CONCEPT_TEMPLATES, CONCEPT_TEMPLATE_ID } from '@shared/concepts';
 import type { AdminSettings, AppConfig, BundledResources } from '@shared/config';
 import type { DiagnosticsPreview, PlatformCompatibility, ProviderStatus } from '@shared/ipc';
 import type { MuseProvider, ProviderCapabilities } from '@shared/provider';
@@ -82,6 +83,16 @@ export class AppContainer {
   /** Present when POD starts and provisions the bundled Muse4AI itself. */
   readonly muse4ai: Muse4aiSupervisor | null;
   private readonly bundle: BundledResources;
+
+  private applyConceptSettings(settings: Partial<AdminSettings>): void {
+    this.prompts.setConceptWeights(settings.conceptWeights ?? null, CONCEPT_TEMPLATE_ID);
+    this.prompts.setConceptMultiShotShare(settings.conceptMultiShotShare ?? null, CONCEPT_TEMPLATE_ID);
+    for (const template of CONCEPT_TEMPLATES) {
+      if (template.id === CONCEPT_TEMPLATE_ID) continue;
+      this.prompts.setConceptWeights(settings.conceptWeightsByTemplate?.[template.id] ?? null, template.id);
+      this.prompts.setConceptMultiShotShare(settings.conceptMultiShotShareByTemplate?.[template.id] ?? null, template.id);
+    }
+  }
 
   constructor(opts: CreateContainerOpts) {
     this.appVersion = opts.appVersion ?? '0.1.0';
@@ -167,8 +178,7 @@ export class AppContainer {
       companyMasterPath: this.config.promptMasterPath,
       conceptHistory: (templateId) => this.db.jobs.listRecentCreativePlans(templateId, 200),
     });
-    this.prompts.setConceptWeights(adminSettings.conceptWeights ?? null);
-    this.prompts.setConceptMultiShotShare(adminSettings.conceptMultiShotShare ?? null);
+    this.applyConceptSettings(adminSettings);
     for (const [templateId, message] of Object.entries(this.prompts.conceptLibraryWarnings)) {
       this.logger.warn('concept_library_warning', { templateId, message });
     }
@@ -348,14 +358,7 @@ export class AppContainer {
       }
     }
 
-    this.prompts.setConceptWeights(updated.conceptWeights ?? null);
-    this.prompts.setConceptMultiShotShare(updated.conceptMultiShotShare ?? null);
-    for (const [templateId, weights] of Object.entries(updated.conceptWeightsByTemplate ?? {})) {
-      this.prompts.setConceptWeights(weights, templateId);
-    }
-    for (const [templateId, share] of Object.entries(updated.conceptMultiShotShareByTemplate ?? {})) {
-      this.prompts.setConceptMultiShotShare(share, templateId);
-    }
+    this.applyConceptSettings(updated);
 
     return updated;
   }
