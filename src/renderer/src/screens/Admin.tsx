@@ -372,7 +372,7 @@ function AdminContent({
       const api = getApi();
       const res = selectedConceptTemplateId === CONCEPT_TEMPLATE_ID
         ? await api.admin.updateSettings({ conceptWeights: null })
-        : await api.admin.updateSettings({ conceptWeightsByTemplate: { ...conceptWeightsByTemplate, [selectedConceptTemplateId]: {} } });
+        : await api.admin.updateSettings({ conceptWeightsByTemplate: Object.fromEntries(Object.entries(conceptWeightsByTemplate).filter(([id]) => id !== selectedConceptTemplateId)) });
       if (res.ok) {
         showToast(en.admin.conceptModes.resetSuccess, 'info');
         const resetMap: Record<string, number> = {};
@@ -397,10 +397,11 @@ function AdminContent({
 
   const handleSaveConceptShare = async () => {
     try {
-      const share = conceptMultiShotShare === '' ? null : conceptMultiShotShare;
+      const share = shareFor(selectedConceptTemplateId);
+      const shareValue = share === '' ? null : share;
       const res = selectedConceptTemplateId === CONCEPT_TEMPLATE_ID
-        ? await getApi().admin.updateSettings({ conceptMultiShotShare: share })
-        : await getApi().admin.updateSettings({ conceptMultiShotShareByTemplate: { ...conceptMultiShotShareByTemplate, [selectedConceptTemplateId]: share } });
+        ? await getApi().admin.updateSettings({ conceptMultiShotShare: shareValue })
+        : await getApi().admin.updateSettings({ conceptMultiShotShareByTemplate: { ...conceptMultiShotShareByTemplate, [selectedConceptTemplateId]: shareValue } });
       if (res.ok) { showToast(en.admin.conceptModes.shareSavedSuccess, 'success'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); }
       else setErrorMsg(res.error.message);
     } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); }
@@ -840,7 +841,7 @@ function AdminContent({
                 {en.admin.conceptModes.subtitle}
               </p>
               <label htmlFor="concept-template-select">Concept library</label>
-              <select id="concept-template-select" value={selectedConceptTemplateId} onChange={(e) => {
+              <select id="concept-template-select" data-testid="concept-template-select" value={selectedConceptTemplateId} onChange={(e) => {
                 const id = e.target.value;
                 setSelectedConceptTemplateId(id);
               }}>

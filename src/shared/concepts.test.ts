@@ -11,6 +11,7 @@ import {
   isConceptTemplateId,
   conceptTemplateIdForCategory,
   isConceptPairValid,
+  getConceptTemplateDef,
   type ConceptLibraryManifest,
   type ConceptMode,
   type ConceptOption,
@@ -197,7 +198,11 @@ describe('concept template registry', () => {
   it('registry maps t-shirt and wrapping-paper to their own concept templates', () => {
     expect(isConceptTemplateId('tshirt-concepts')).toBe(true);
     expect(isConceptCategory('wrapping-paper')).toBe(true);
+    expect(conceptTemplateIdForCategory('t-shirt')).toBe('tshirt-concepts');
     expect(conceptTemplateIdForCategory('wrapping-paper')).toBe('giftwrap-concepts');
+    expect(isConceptPairValid('tshirt-concepts', 't-shirt')).toBe(true);
+    expect(isConceptPairValid('giftwrap-concepts', 'wrapping-paper')).toBe(true);
+    expect(getConceptTemplateDef('giftwrap-concepts')?.dir).toBe('giftwrap');
   });
 
   it("isConceptPairValid rejects a concept template paired with another template's category", () => {

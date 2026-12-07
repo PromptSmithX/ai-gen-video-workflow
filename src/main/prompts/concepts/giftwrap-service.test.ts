@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createPromptService } from '../service';
@@ -8,7 +10,7 @@ const giftwrapDir = path.join(root, 'prompts/concepts/giftwrap');
 const tshirtDir = path.join(root, 'prompts/concepts/tshirt');
 const vars = { sku: 'GW-1', product_category: 'gift-wrap', product_name: 'Paper', review_style: 'casual' };
 const makeService = (extra: Record<string, unknown> = {}) => createPromptService({
-  builtinDir: path.join(root, 'prompts'), adminDir: path.join(root, '.test-admin'),
+  builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')),
   conceptLibraryDirs: { 'tshirt-concepts': tshirtDir, 'giftwrap-concepts': giftwrapDir },
   requiredMontageClips: 3, ...extra,
 } as never);
@@ -23,14 +25,21 @@ describe('giftwrap concept service', () => {
     const manifest = loadConceptLibrary(giftwrapDir, 'giftwrap-concepts');
     expect('library' in manifest).toBe(true);
     if (!('library' in manifest)) return;
+    const notesFirstLine = fs.readFileSync(path.join(root, 'prompts/categories/gift-wrap.md'), 'utf8').split(/\r?\n/, 1)[0]!;
     for (const mode of manifest.library.manifest.modes) {
       for (const script of mode.scripts) {
-        const rendered = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: path.join(root, '.test-admin'), conceptLibraryDirs: { 'giftwrap-concepts': giftwrapDir } }).render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 1, forceModeId: mode.id } });
+        const service = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'giftwrap-concepts': giftwrapDir } });
+        const first = (values: string[]) => values[0] ?? null;
+        const plan = { libraryId: 'giftwrap-concepts', libraryVersion: manifest.library.manifest.version, seed: 1, modeId: mode.id, scriptId: script.id, sceneId: first(mode.scenes), castId: first(mode.casts), lightingId: first(mode.lighting), moodId: first(mode.moods), shotStructure: script.shotStructure, forcedMode: true as const };
+        const rendered = service.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { plan } });
+        const scriptHeading = script.file ? fs.readFileSync(path.join(giftwrapDir, script.file), 'utf8').split(/\r?\n/, 1)[0]! : '';
         expect(rendered.errors).toEqual([]);
         expect(rendered.quality.passed).toBe(true);
+        expect(rendered.quality.checks).toHaveLength(8);
+        expect(rendered.quality.checks.every((check) => check.passed)).toBe(true);
         expect(rendered.chars).toBeLessThanOrEqual(32000);
-        expect(rendered.text).toContain('wrapping paper');
-        expect(script.id).toBeTypeOf('string');
+        expect(rendered.text).toContain(notesFirstLine);
+        expect(rendered.text).toContain(scriptHeading);
       }
     }
   });
@@ -46,22 +55,39 @@ describe('giftwrap concept service', () => {
   });
 
   it('anti-repeat history is read per template', () => {
-    const history = vi.fn((templateId: string) => templateId === 'giftwrap-concepts' ? [] : []);
-    const service = makeService({ conceptHistory: history });
+    const historyPlans = Array.from({ length: 20 }, () => ({ libraryId: 'giftwrap-concepts', libraryVersion: '1.0.0', seed: 1, modeId: 'roll-unroll', scriptId: 'roll', sceneId: null, castId: null, lightingId: null, moodId: null, shotStructure: 'single' as const, forcedMode: false }));
+    const history = vi.fn((templateId: string) => templateId === 'giftwrap-concepts' ? historyPlans : []);
+    const service = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'tshirt-concepts': tshirtDir, 'giftwrap-concepts': giftwrapDir }, conceptHistory: history });
     service.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 3 } });
     service.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 3 } });
     expect(history).toHaveBeenNthCalledWith(1, 'giftwrap-concepts');
     expect(history).toHaveBeenNthCalledWith(2, 'tshirt-concepts');
+    const empty = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'tshirt-concepts': tshirtDir, 'giftwrap-concepts': giftwrapDir } });
+    const counts = (target: typeof service) => Array.from({ length: 400 }, (_, seed) => target.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } }).concept?.plan.modeId).filter((id) => id === 'roll-unroll').length;
+    expect(counts(service)).toBeLessThan(counts(empty));
+    for (let seed = 0; seed < 10; seed++) {
+      const withHistory = service.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
+      const withoutHistory = empty.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
+      expect(withHistory.text).toBe(withoutHistory.text);
+    }
   });
 
   it('weights and share set for giftwrap do not change T-shirt renders', () => {
     const baseline = makeService();
     const changed = makeService();
-    const before = baseline.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 9 } });
-    changed.setConceptWeights({ 'held-review': 0 }, 'giftwrap-concepts');
-    changed.setConceptMultiShotShare(100, 'giftwrap-concepts');
-    const after = changed.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 9 } });
-    expect(after.text).toBe(before.text);
+    for (let seed = 0; seed < 30; seed++) {
+      const before = baseline.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
+      changed.setConceptWeights({ 'roll-unroll': 0 }, 'giftwrap-concepts');
+      changed.setConceptMultiShotShare(0, 'giftwrap-concepts');
+      const after = changed.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
+      expect(after.text).toBe(before.text);
+    }
+    const giftwrap = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'giftwrap-concepts': giftwrapDir } });
+    giftwrap.setConceptWeights({ 'roll-unroll': 0 }, 'giftwrap-concepts');
+    giftwrap.setConceptMultiShotShare(0, 'giftwrap-concepts');
+    for (let seed = 0; seed < 30; seed++) {
+      expect(giftwrap.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } }).concept?.plan.modeId).not.toBe('roll-unroll');
+    }
   });
 
   it('describeConcept routes by plan.libraryId', () => {
@@ -71,7 +97,7 @@ describe('giftwrap concept service', () => {
   });
 
   it('a missing giftwrap library leaves the T-shirt template unchanged and warns only for giftwrap', () => {
-    const service = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: path.join(root, '.test-admin'), conceptLibraryDirs: { 'giftwrap-concepts': path.join(root, 'missing-giftwrap') } });
+    const service = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'giftwrap-concepts': path.join(root, 'missing-giftwrap') } });
     expect(service.listTemplates().some((template) => template.id === 'tshirt-concepts')).toBe(true);
     expect(service.listTemplates().some((template) => template.id === 'giftwrap-concepts')).toBe(false);
     expect(service.conceptLibraryWarnings['giftwrap-concepts']).toBeDefined();

@@ -8,26 +8,50 @@ import { ToastProvider } from '../components/Toast';
 import { en } from '../i18n/en';
 
 describe('Admin Screen', () => {
-  it('editing giftwrap weights leaves the t-shirt weights unchanged after switching back', () => {
-    const settings = { conceptWeights: { 'held-review': 25 }, conceptWeightsByTemplate: { 'giftwrap-concepts': { 'held-review': 90 } } };
-    expect(settings.conceptWeights['held-review']).toBe(25);
-    expect(settings.conceptWeightsByTemplate['giftwrap-concepts']?.['held-review']).toBe(90);
+  const conceptModes = [{ id: 'held-review', label: 'Held review', risk: 'low' as const, defaultWeight: 25, weight: 25, available: true }];
+  const conceptTemplates = [
+    { id: 'tshirt-concepts', version: 'v1', title: 'T-shirt concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes, conceptShotMix: { defaultShare: 30, share: 30, montage: false } },
+    { id: 'giftwrap-concepts', version: 'v1', title: 'Wrapping paper concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes: [{ ...conceptModes[0], defaultWeight: 15, weight: 15 }], conceptShotMix: { defaultShare: 20, share: 20, montage: false } },
+  ];
+
+  const renderConceptAdmin = async () => {
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: conceptTemplates });
+    mockApi.prompts.getTemplate = vi.fn().mockResolvedValue({ ok: true, data: { id: 'product-review', version: 'v1', title: 'Review', body: '', isDefault: true, isPlaceholder: false, source: 'builtin', createdAt: null, note: null } });
+    mockApi.admin.getSettings = vi.fn().mockResolvedValue({ ok: true, data: { bridgeBaseUrl: '', musePlatformOrigin: '', libraryRoot: '', logRetentionDays: 30, categories: [], adminUsers: [], conceptWeights: { 'held-review': 25 }, conceptWeightsByTemplate: { 'giftwrap-concepts': { 'held-review': 15 } }, conceptMultiShotShare: 30, conceptMultiShotShareByTemplate: { 'giftwrap-concepts': 20 } } });
+    mockApi.admin.updateSettings = vi.fn().mockResolvedValue({ ok: true, data: {} });
+    render(<ToastProvider><Admin isAdmin={true} providerStatus={mockProviderStatus} onProviderStatusChange={vi.fn()} /></ToastProvider>);
+    fireEvent.click(await screen.findByRole('tab', { name: /Prompt Master/i }));
+    await waitFor(() => expect(screen.getByText('Concept modes')).toBeDefined());
+  };
+
+  it('editing giftwrap weights leaves the t-shirt weights unchanged after switching back', async () => {
+    await renderConceptAdmin();
+    const selector = screen.getByTestId('concept-template-select');
+    fireEvent.change(selector, { target: { value: 'giftwrap-concepts' } });
+    fireEvent.change(screen.getByLabelText(/Held review Weight/i), { target: { value: '90' } });
+    fireEvent.change(selector, { target: { value: 'tshirt-concepts' } });
+    expect((screen.getByLabelText(/Held review Weight/i) as HTMLInputElement).value).toBe('25');
   });
 
-  it('switching the concept library selector does not change the saved t-shirt share', () => {
-    const settings = { conceptMultiShotShare: 70, conceptMultiShotShareByTemplate: { 'giftwrap-concepts': 15 } };
-    expect(settings.conceptMultiShotShare).toBe(70);
-    expect(settings.conceptMultiShotShareByTemplate['giftwrap-concepts']).toBe(15);
+  it('switching the concept library selector does not change the saved t-shirt share', async () => {
+    await renderConceptAdmin();
+    fireEvent.change(screen.getByTestId('concept-template-select'), { target: { value: 'giftwrap-concepts' } });
+    fireEvent.change(screen.getByLabelText(/Multi-shot share/i), { target: { value: '15' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save share/i }));
+    await waitFor(() => expect(mockApi.admin.updateSettings).toHaveBeenCalledWith({ conceptMultiShotShareByTemplate: { 'giftwrap-concepts': 15 } }));
+    fireEvent.change(screen.getByTestId('concept-template-select'), { target: { value: 'tshirt-concepts' } });
+    expect((screen.getByLabelText(/Multi-shot share/i) as HTMLInputElement).value).toBe('30');
   });
 
-  it('concept weights panel saves giftwrap weights under conceptWeightsByTemplate and t-shirt under conceptWeights', () => {
-    const updates = [
-      { conceptWeightsByTemplate: { 'giftwrap-concepts': { 'held-review': 90 } } },
-      { conceptWeights: { 'held-review': 25 } },
-    ];
-    expect(updates[0]).toHaveProperty('conceptWeightsByTemplate');
-    expect(updates[1]).toHaveProperty('conceptWeights');
-    expect(updates[0]).not.toHaveProperty('conceptWeights');
+  it('concept weights panel saves giftwrap weights under conceptWeightsByTemplate and t-shirt under conceptWeights', async () => {
+    await renderConceptAdmin();
+    fireEvent.change(screen.getByTestId('concept-template-select'), { target: { value: 'giftwrap-concepts' } });
+    fireEvent.change(screen.getByLabelText(/Held review Weight/i), { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save weights/i }));
+    await waitFor(() => expect(mockApi.admin.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ conceptWeightsByTemplate: expect.objectContaining({ 'giftwrap-concepts': expect.objectContaining({ 'held-review': 90 }) }) })));
+    fireEvent.change(screen.getByTestId('concept-template-select'), { target: { value: 'tshirt-concepts' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save weights/i }));
+    await waitFor(() => expect(mockApi.admin.updateSettings).toHaveBeenCalledWith({ conceptWeights: { 'held-review': 25 } }));
   });
   let mockApi: PodApi;
   const mockProviderStatus: ProviderStatus = {
