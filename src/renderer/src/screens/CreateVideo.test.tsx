@@ -5,8 +5,26 @@ import { CreateVideo } from './CreateVideo';
 import { setApiOverride } from '../api';
 import type { PodApi, ProviderStatus, JobView, CreateJobInput } from '@shared/ipc';
 import { JOB_STATE_LABELS } from '@shared/job-state';
+import { findConceptTemplate, pickTemplateForCategory, makeTemplateKey } from './create-video-logic';
 
 describe('CreateVideo Screen', () => {
+  const simpleTemplates = [
+    { id: 'tshirt-concepts', version: 'v1', title: 'T-shirt', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null },
+    { id: 'giftwrap-concepts', version: 'v1', title: 'Wrapping paper', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null },
+  ];
+
+  it('simple mode defaults to T-shirt with the T-shirt concept template', () => {
+    expect(findConceptTemplate(simpleTemplates)?.id).toBe('tshirt-concepts');
+  });
+
+  it('simple mode toggle to wrapping paper creates the job with wrapping-paper and giftwrap-concepts', () => {
+    const key = pickTemplateForCategory({ prevCategory: { id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' }, newCategory: { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' }, currentTemplateKey: makeTemplateKey(simpleTemplates[0]!), templates: simpleTemplates });
+    expect(key).toBe(makeTemplateKey(simpleTemplates[1]!));
+  });
+
+  it('simple mode hides the product toggle when the giftwrap template is not listed', () => {
+    expect(findConceptTemplate(simpleTemplates.slice(0, 1), 'giftwrap-concepts')).toBeNull();
+  });
   it('montage concept card shows 3 clips, each clip mode in order and per-clip character counts', async () => {
     mockPromptPreview.mockImplementation(async (input) => ({
       ok: true,

@@ -9,6 +9,10 @@ import {
 } from './concept-guard';
 
 describe('concept-guard', () => {
+  it('rejects giftwrap-concepts with the t-shirt category and tshirt-concepts with wrapping-paper', () => {
+    expect(() => assertConceptCategory('giftwrap-concepts', 't-shirt')).toThrow(/Wrapping paper/);
+    expect(() => assertConceptCategory('tshirt-concepts', 'wrapping-paper')).toThrow('The T-shirt concept template is only available for the T-shirt category');
+  });
   const dummyPlan: CreativePlan = {
     libraryId: 'tshirt-concepts',
     libraryVersion: '1.0.0',

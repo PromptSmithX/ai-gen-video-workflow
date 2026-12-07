@@ -59,6 +59,19 @@ export function isConceptPairValid(templateId: string, categoryId: string): bool
   return getConceptTemplateDef(templateId)?.categoryIds.includes(categoryId) ?? false;
 }
 
+export function isNonTshirtConceptTemplateId(id: string): boolean {
+  return isConceptTemplateId(id) && id !== CONCEPT_TEMPLATE_ID;
+}
+
+export function conceptPairErrorMessage(templateId: string, categoryId: string): string {
+  if (templateId === CONCEPT_TEMPLATE_ID) {
+    return 'The T-shirt concept template is only available for the T-shirt category';
+  }
+  const template = getConceptTemplateDef(templateId);
+  const categoryLabel = categoryId === 'wrapping-paper' ? 'Wrapping Paper' : categoryId;
+  return `The ${template?.label ?? 'Concept'} concept template is only available for the ${categoryLabel} category`;
+}
+
 /** Shot structures. Phase 1 libraries use only 'single' (one continuous take per Muse generation). */
 export const SHOT_STRUCTURES = ['single', 'two-shot', 'three-shot', 'four-shot'] as const;
 export type ShotStructure = (typeof SHOT_STRUCTURES)[number];

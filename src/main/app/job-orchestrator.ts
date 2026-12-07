@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getConceptTemplateDef, isConceptPairValid, isConceptTemplateId, isMontagePlan, type CreativePlan } from '@shared/concepts';
+import { conceptPairErrorMessage, isConceptPairValid, isConceptTemplateId, isMontagePlan, type CreativePlan } from '@shared/concepts';
 import type { AppConfig } from '@shared/config';
 import type { Asset, Job, ReviewStatus } from '@shared/domain';
 import { normalizeSku } from '@shared/domain';
@@ -228,7 +228,7 @@ export class JobOrchestrator extends EventEmitter {
     if (isConceptTemplateId(input.templateId) && !isConceptPairValid(input.templateId, input.categoryId)) {
       throw new PodError(
         'INVALID_PROMPT',
-        `The ${getConceptTemplateDef(input.templateId)?.label ?? 'Concept'} concept template is only available for its own category`,
+        conceptPairErrorMessage(input.templateId, input.categoryId),
       );
     }
 

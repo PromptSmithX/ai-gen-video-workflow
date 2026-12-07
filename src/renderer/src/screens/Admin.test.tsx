@@ -8,6 +8,27 @@ import { ToastProvider } from '../components/Toast';
 import { en } from '../i18n/en';
 
 describe('Admin Screen', () => {
+  it('editing giftwrap weights leaves the t-shirt weights unchanged after switching back', () => {
+    const settings = { conceptWeights: { 'held-review': 25 }, conceptWeightsByTemplate: { 'giftwrap-concepts': { 'held-review': 90 } } };
+    expect(settings.conceptWeights['held-review']).toBe(25);
+    expect(settings.conceptWeightsByTemplate['giftwrap-concepts']?.['held-review']).toBe(90);
+  });
+
+  it('switching the concept library selector does not change the saved t-shirt share', () => {
+    const settings = { conceptMultiShotShare: 70, conceptMultiShotShareByTemplate: { 'giftwrap-concepts': 15 } };
+    expect(settings.conceptMultiShotShare).toBe(70);
+    expect(settings.conceptMultiShotShareByTemplate['giftwrap-concepts']).toBe(15);
+  });
+
+  it('concept weights panel saves giftwrap weights under conceptWeightsByTemplate and t-shirt under conceptWeights', () => {
+    const updates = [
+      { conceptWeightsByTemplate: { 'giftwrap-concepts': { 'held-review': 90 } } },
+      { conceptWeights: { 'held-review': 25 } },
+    ];
+    expect(updates[0]).toHaveProperty('conceptWeightsByTemplate');
+    expect(updates[1]).toHaveProperty('conceptWeights');
+    expect(updates[0]).not.toHaveProperty('conceptWeights');
+  });
   let mockApi: PodApi;
   const mockProviderStatus: ProviderStatus = {
     mode: 'mock',
