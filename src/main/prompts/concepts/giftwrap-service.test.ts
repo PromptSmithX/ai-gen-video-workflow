@@ -26,8 +26,8 @@ describe('giftwrap concept service', () => {
     for (const mode of manifest.library.manifest.modes) {
       for (const script of mode.scripts) {
         const rendered = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: path.join(root, '.test-admin'), conceptLibraryDirs: { 'giftwrap-concepts': giftwrapDir } }).render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 1, forceModeId: mode.id } });
-        expect(rendered.errors.every((error) => error.includes('three-shot montage') || error.length > 0)).toBe(true);
-        expect(rendered.quality.passed || rendered.text.length === 0).toBe(true);
+        expect(rendered.errors).toEqual([]);
+        expect(rendered.quality.passed).toBe(true);
         expect(rendered.chars).toBeLessThanOrEqual(32000);
         expect(rendered.text).toContain('wrapping paper');
         expect(script.id).toBeTypeOf('string');
