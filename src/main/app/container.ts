@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { safeStorage } from 'electron';
-import { CONCEPT_TEMPLATE_ID } from '@shared/concepts';
 import { nextDatedSku } from '@shared/domain';
 import type { AdminSettings, AppConfig, BundledResources } from '@shared/config';
 import type { DiagnosticsPreview, PlatformCompatibility, ProviderStatus } from '@shared/ipc';

@@ -322,7 +322,7 @@ export const en = {
       setDefault: 'Set as Default',
       qualityPreview: 'Prompt Quality Report Preview',
       conceptLibraryNotice:
-        'This template is composed from library files (prompts/company/concepts/tshirt). Edit those files.',
+        'This template is composed from library files (prompts/company/concepts/{dir}). Edit those files.',
     },
     conceptModes: {
       title: 'Concept modes',

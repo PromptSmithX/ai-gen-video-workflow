@@ -5,7 +5,6 @@ import { PodError } from '@shared/errors';
 import {
   CONCEPT_TEMPLATE_ID,
   CONCEPT_TEMPLATES,
-  getConceptTemplateDef,
   isConceptTemplateId,
   ConceptWeightsSchema,
   type ConceptDescription,

@@ -69,7 +69,7 @@ export function pickTemplateForCategory(params: PickTemplateParams): string {
   const prevTemplateId = prevCategory ? conceptTemplateIdForCategory(prevCategory.id) : null;
   const conceptTpl = newTemplateId ? findConceptTemplate(templates, newTemplateId) : null;
   const isNewConcept = conceptTpl !== null;
-  const isPrevConcept = prevTemplateId !== null;
+  const isPrevConcept = prevTemplateId !== null && findConceptTemplate(templates, prevTemplateId) !== null;
 
   const categoryChanged = prevCategory?.id !== newCategory?.id;
 
