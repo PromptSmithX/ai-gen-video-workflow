@@ -85,4 +85,16 @@ describe('giftwrap concept service', () => {
     expect(result.text).toBe('');
     expect(result.errors).toContain('CONCEPT_PLAN_LIBRARY_MISMATCH');
   });
+
+  it('listTemplates and describeConcept of a giftwrap plan do not change a following T-shirt render', () => {
+    const service = makeService();
+    const fresh = makeService();
+    const giftwrap = service.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 11 } });
+    service.listTemplates();
+    service.describeConcept(giftwrap.concept!.plan);
+    const after = service.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 12 } });
+    const baseline = fresh.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 12 } });
+    expect(after.text).toBe(baseline.text);
+    expect(after.concept?.plan).toEqual(baseline.concept?.plan);
+  });
 });
