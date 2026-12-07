@@ -3,7 +3,7 @@ import type { AspectRatio } from '@shared/provider';
 import { CALENDAR_TWO_CLIP_TEMPLATE_ID, isCalendarTemplateId } from '@shared/prompt';
 import type { PromptTemplateSummary, RenderedPrompt } from '@shared/prompt';
 import type { CreateJobInput, ProviderStatus, StagedImage } from '@shared/ipc';
-import { isConceptCategory, isConceptTemplateId, type CreativePlan } from '@shared/concepts';
+import { conceptTemplateIdForCategory, CONCEPT_TEMPLATE_ID, isConceptTemplateId, type CreativePlan } from '@shared/concepts';
 
 export function makeTemplateKey(tpl: { id: string; version: string }): string {
   return `${tpl.id}@@${tpl.version}`;
@@ -13,8 +13,8 @@ export function generateConceptSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 }
 
-export function findConceptTemplate(templates: PromptTemplateSummary[]): PromptTemplateSummary | null {
-  const conceptTemplates = templates.filter((t) => isConceptTemplateId(t.id));
+export function findConceptTemplate(templates: PromptTemplateSummary[], templateId = CONCEPT_TEMPLATE_ID): PromptTemplateSummary | null {
+  const conceptTemplates = templates.filter((t) => t.id === templateId);
   if (conceptTemplates.length === 0) return null;
   const defaultTpl =
     conceptTemplates.find((t) => t.isDefault && !t.isPlaceholder) ??
@@ -65,10 +65,11 @@ export function pickTemplateForCategory(params: PickTemplateParams): string {
   const isNewCal = newCategory?.promptGroup === 'calendar';
   const isPrevCal = prevCategory?.promptGroup === 'calendar';
 
-  const conceptTpl = findConceptTemplate(templates);
-  const hasConceptTpl = conceptTpl !== null;
-  const isNewConcept = Boolean(hasConceptTpl && newCategory && isConceptCategory(newCategory.id));
-  const isPrevConcept = Boolean(hasConceptTpl && prevCategory && isConceptCategory(prevCategory.id));
+  const newTemplateId = newCategory ? conceptTemplateIdForCategory(newCategory.id) : null;
+  const prevTemplateId = prevCategory ? conceptTemplateIdForCategory(prevCategory.id) : null;
+  const conceptTpl = newTemplateId ? findConceptTemplate(templates, newTemplateId) : null;
+  const isNewConcept = conceptTpl !== null;
+  const isPrevConcept = prevTemplateId !== null;
 
   const categoryChanged = prevCategory?.id !== newCategory?.id;
 
@@ -88,7 +89,7 @@ export function pickTemplateForCategory(params: PickTemplateParams): string {
   }
 
   if (isNewConcept && conceptTpl) {
-    if (categoryChanged && !isPrevConcept) {
+    if (categoryChanged || !isPrevConcept) {
       // Switched into concept category: select concept template
       return makeTemplateKey(conceptTpl);
     }
