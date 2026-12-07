@@ -1358,7 +1358,10 @@ describe('CreateVideo Screen', () => {
     render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('simple-product-toggle')).toBeDefined());
     fireEvent.click(screen.getByRole('button', { name: 'Blanket' }));
+    expect(screen.getByTestId('simple-selected-product').textContent).toBe('Making a video for: Blanket · Fleece');
     fireEvent.click(await screen.findByRole('button', { name: 'Woven' }));
+    expect(screen.getByTestId('simple-selected-product').textContent).toBe('Making a video for: Blanket · Woven');
+    expect(screen.getByRole('group', { name: 'Blanket material' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: /Browse/i }));
     fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'BK-002' } });
     await waitFor(() => expect((screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement).disabled).toBe(false));
@@ -1368,6 +1371,7 @@ describe('CreateVideo Screen', () => {
     expect(mockPromptPreview.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'woven-blanket', templateId: 'blanket-concepts' }));
     // Leaving Blanket and coming back starts again on fleece.
     fireEvent.click(screen.getByRole('button', { name: 'T-shirt' }));
+    expect(screen.getByTestId('simple-selected-product').textContent).toBe('Making a video for: T-shirt');
     expect(screen.queryByTestId('simple-variant-toggle')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Blanket' }));
     expect(within(await screen.findByTestId('simple-variant-toggle')).getByRole('button', { name: 'Fleece' }).getAttribute('aria-pressed')).toBe('true');

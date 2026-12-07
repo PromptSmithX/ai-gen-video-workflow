@@ -890,32 +890,46 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
 
             {/* Category Select */}
             {simple && simpleConceptChoices.length > 1 && (
-              <div className="segmented-control" data-testid="simple-product-toggle">
-                {simpleConceptChoices.map((choice) => (
-                  <button
-                    key={choice.definition.id}
-                    type="button"
-                    aria-pressed={selectedTemplate?.id === choice.definition.id}
-                    onClick={() => handleSimpleProductChange(choice.definition.id)}
-                  >
-                    {choice.definition.label}
-                  </button>
-                ))}
+              <div className="form-group">
+                <span className="form-label" id="simple-product-label">{en.create.form.productLabel}</span>
+                <div className="segmented-control" role="group" aria-labelledby="simple-product-label" data-testid="simple-product-toggle">
+                  {simpleConceptChoices.map((choice) => (
+                    <button
+                      key={choice.definition.id}
+                      type="button"
+                      aria-pressed={selectedTemplate?.id === choice.definition.id}
+                      onClick={() => handleSimpleProductChange(choice.definition.id)}
+                    >
+                      {choice.definition.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {simple && simpleVariants.length > 1 && (
-              <div className="segmented-control" data-testid="simple-variant-toggle">
-                {simpleVariants.map((variant) => (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    aria-pressed={selectedCategoryId === variant.id}
-                    onClick={() => handleSimpleVariantChange(variant.id)}
-                  >
-                    {en.create.form.productVariants[variant.id] ?? variant.label}
-                  </button>
-                ))}
+              <div className="form-group">
+                <span className="form-label" id="simple-variant-label">{en.create.form.materialLabel}</span>
+                <div className="segmented-control" role="group" aria-labelledby="simple-variant-label" data-testid="simple-variant-toggle">
+                  {simpleVariants.map((variant) => (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      aria-pressed={selectedCategoryId === variant.id}
+                      onClick={() => handleSimpleVariantChange(variant.id)}
+                    >
+                      {en.create.form.productVariants[variant.id] ?? variant.label}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
+            {simple && simpleConceptChoices.length > 1 && selectedTemplate && (
+              <p className="selected-product" data-testid="simple-selected-product">
+                {en.create.form.selectedProduct.replace('{product}', [
+                  simpleConceptChoices.find((choice) => choice.definition.id === selectedTemplate.id)?.definition.label,
+                  simpleVariants.length > 1 ? (en.create.form.productVariants[selectedCategoryId] ?? null) : null,
+                ].filter(Boolean).join(' · '))}
+              </p>
             )}
             {!simple && <div className="form-group">
               <label htmlFor="category-select">{en.create.form.category} *</label>

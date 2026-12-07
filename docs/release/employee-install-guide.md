@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.7.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.8.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,9 +28,24 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.7 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.8 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.7 thay đổi so với 0.2.6:
+Bản 0.2.8 thay đổi so với 0.2.7:
+
+- **Thêm loại sản phẩm chăn (Blanket).** Mục **Product** trên màn hình tạo video giờ có ba nút: **T-shirt**,
+  **Wrapping paper** và **Blanket**. Nút đang chọn được tô xanh và có dấu ✓, và dòng chữ bên dưới ghi rõ bạn đang
+  làm video cho sản phẩm nào.
+- **Khi chọn Blanket, chọn thêm chất liệu** ở mục **Blanket material**:
+  - **Fleece**: chăn nỉ, lông mịn (mặc định);
+  - **Woven**: chăn dệt, hình dệt bằng sợi, thường có tua viền.
+
+  Chọn đúng chất liệu như trong ảnh mockup để video ra đúng mặt vải.
+- **Video chăn** gồm 3 cảnh trong nhà, ánh sáng ban ngày, không ai nói. Có thể là người cầm chăn khoe, chăn trải
+  trên giường, tay sờ mặt vải, đắp chăn lên đùi, chăn vắt sofa hoặc quàng lên vai. Ảnh mockup nên cho thấy rõ toàn
+  bộ hình trên chăn.
+- Video T-shirt và giấy gói quà vẫn làm y như trước.
+
+Bản 0.2.7 (nếu bạn còn ở 0.2.6):
 
 - **Thêm loại sản phẩm giấy gói quà.** Trên màn hình tạo video có hai nút: **T-shirt** và **Wrapping paper**.
   Chọn đúng loại trước khi bấm tạo. Mặc định là T-shirt, và video áo T-shirt vẫn làm y như trước.
@@ -52,7 +67,7 @@ app ghép lại từ các clip đã có và **không dùng thêm lượt Muse n�
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.7.exe`.
+1. Mở file `POD Video Studio Setup 0.2.8.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
@@ -71,8 +86,10 @@ thiết lập Muse4AI cũ của bạn không bị mất.
 
 ## 4. Tạo video
 
-1. Chọn loại sản phẩm: **T-shirt** hoặc **Wrapping paper**.
-2. Kéo ảnh mockup (áo, hoặc hộp quà đã gói) vào vùng upload.
+1. Ở mục **Product**, chọn loại sản phẩm: **T-shirt**, **Wrapping paper** hoặc **Blanket**. Nếu chọn
+   **Blanket**, chọn thêm **Fleece** (nỉ) hoặc **Woven** (dệt) ở mục **Blanket material**. Kiểm tra dòng
+   *Making a video for: …* ngay bên dưới cho đúng.
+2. Kéo ảnh mockup (áo, hộp quà đã gói, hoặc chăn) vào vùng upload.
 3. **Mã SKU đã được điền sẵn** dạng `20261130-001` và không sửa được. Mỗi video một mã, mã tự tăng.
    **Lưu ý: mã này do app tự sinh theo ngày, không phải mã sản phẩm trên sàn.** Nếu bạn cần đối chiếu, hãy tự ghi
    lại mã nào ứng với sản phẩm nào.

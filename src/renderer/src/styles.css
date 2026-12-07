@@ -711,3 +711,50 @@ button:disabled {
   color: #64748b;
   font-size: 0.8125rem;
 }
+
+/* Simple-mode product and material choice: the pressed button is filled so the employee sees what is picked. */
+.form-label {
+  display: block;
+  font-weight: 500;
+  font-size: 0.875rem;
+  margin-bottom: 6px;
+}
+.segmented-control {
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+.segmented-control button {
+  min-width: 110px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+.segmented-control button:hover:not([aria-pressed="true"]) {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.segmented-control button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+  box-shadow: var(--shadow-sm);
+}
+.segmented-control button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+.selected-product {
+  margin: -4px 0 16px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
