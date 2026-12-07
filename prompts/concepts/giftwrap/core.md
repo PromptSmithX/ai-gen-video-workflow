@@ -1,19 +1,5 @@
-## PRODUCT PRESERVATION CORE (PLACEHOLDER)
+## PRODUCT (PLACEHOLDER)
 
-This is an authentic UGC product review video of the exact wrapping paper in the uploaded image.
-
-Preserve the exact uploaded artwork, print design and repeating pattern with complete fidelity.
-
-Do not alter, recolor, reposition, distort, mirror or replace the artwork or design in any way.
-
-Maintain consistent product identity and paper construction throughout the video.
-
-Use natural, realistic paper texture, hands and skin; nothing looks plastic.
-
-Keep physically continuous motion, realistic gravity and object permanence.
-
-No impossible transitions, teleporting objects or sudden morphing.
-
-Do not add fake claims, fake ratings, discounts, testimonials or badges.
+A product review of the wrapping paper on the gifts in the reference photo. Preserve the exact artwork on the paper and never redesign or replace the print. Keep a consistent paper construction in every frame. The gifts stay wrapped.
 
 {{category_rules}}

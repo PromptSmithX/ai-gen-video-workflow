@@ -1,4 +1,3 @@
-## CRAFT (PLACEHOLDER)
+## PERSON AND CAMERA (PLACEHOLDER)
 
-Hands move slowly and naturally. Paper creases crisply and catches soft highlights. Printed faces and characters
-stay flat ink on the paper.
+A real person with natural skin, filmed on a phone. Hands move along physically continuous paths; the paper has natural paper texture.

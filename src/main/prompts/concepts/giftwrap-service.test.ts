@@ -55,7 +55,7 @@ describe('giftwrap concept service', () => {
   });
 
   it('anti-repeat history is read per template', () => {
-    const historyPlans = Array.from({ length: 20 }, () => ({ libraryId: 'giftwrap-concepts', libraryVersion: '1.0.0', seed: 1, modeId: 'roll-unroll', scriptId: 'roll', sceneId: null, castId: null, lightingId: null, moodId: null, shotStructure: 'single' as const, forcedMode: false }));
+    const historyPlans = Array.from({ length: 20 }, () => ({ libraryId: 'giftwrap-concepts', libraryVersion: '1.0.0', seed: 1, modeId: 'desk-talk', scriptId: 'desk-talk-a', sceneId: null, castId: null, lightingId: null, moodId: null, shotStructure: 'single' as const, forcedMode: false }));
     const history = vi.fn((templateId: string) => templateId === 'giftwrap-concepts' ? historyPlans : []);
     const service = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'tshirt-concepts': tshirtDir, 'giftwrap-concepts': giftwrapDir }, conceptHistory: history });
     service.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed: 3 } });
@@ -63,7 +63,7 @@ describe('giftwrap concept service', () => {
     expect(history).toHaveBeenNthCalledWith(1, 'giftwrap-concepts');
     expect(history).toHaveBeenNthCalledWith(2, 'tshirt-concepts');
     const empty = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'tshirt-concepts': tshirtDir, 'giftwrap-concepts': giftwrapDir } });
-    const counts = (target: typeof service) => Array.from({ length: 400 }, (_, seed) => target.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } }).concept?.plan.modeId).filter((id) => id === 'roll-unroll').length;
+    const counts = (target: typeof service) => Array.from({ length: 400 }, (_, seed) => target.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } }).concept?.plan.modeId).filter((id) => id === 'desk-talk').length;
     expect(counts(service)).toBeLessThan(counts(empty));
     for (let seed = 0; seed < 10; seed++) {
       const withHistory = service.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
@@ -77,16 +77,16 @@ describe('giftwrap concept service', () => {
     const changed = makeService();
     for (let seed = 0; seed < 30; seed++) {
       const before = baseline.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
-      changed.setConceptWeights({ 'roll-unroll': 0 }, 'giftwrap-concepts');
+      changed.setConceptWeights({ 'desk-talk': 0 }, 'giftwrap-concepts');
       changed.setConceptMultiShotShare(0, 'giftwrap-concepts');
       const after = changed.render({ templateId: 'tshirt-concepts', categoryGroup: 'apparel', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } });
       expect(after.text).toBe(before.text);
     }
     const giftwrap = createPromptService({ builtinDir: path.join(root, 'prompts'), adminDir: fs.mkdtempSync(path.join(os.tmpdir(), 'gw-service-')), conceptLibraryDirs: { 'giftwrap-concepts': giftwrapDir } });
-    giftwrap.setConceptWeights({ 'roll-unroll': 0 }, 'giftwrap-concepts');
+    giftwrap.setConceptWeights({ 'desk-talk': 0 }, 'giftwrap-concepts');
     giftwrap.setConceptMultiShotShare(0, 'giftwrap-concepts');
     for (let seed = 0; seed < 30; seed++) {
-      expect(giftwrap.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } }).concept?.plan.modeId).not.toBe('roll-unroll');
+      expect(giftwrap.render({ templateId: 'giftwrap-concepts', categoryGroup: 'gift-wrap', maxChars: 32000, supportsDuration: true, supportsAspectRatio: true, variables: vars, concept: { seed } }).concept?.plan.modeId).not.toBe('desk-talk');
     }
   });
 

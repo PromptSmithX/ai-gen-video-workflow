@@ -1,7 +1,7 @@
 {
   "id": "giftwrap-concepts",
-  "version": "placeholder-v1",
-  "title": "Wrapping paper — auto concept, 8 presentation modes (PLACEHOLDER)",
+  "version": "placeholder-review-v1",
+  "title": "Wrapping paper — review concepts, 6 modes (PLACEHOLDER)",
   "placeholder": true,
   "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/giftwrap/ replaces it.",
   "durationSeconds": 10,
@@ -18,72 +18,52 @@
   "montage": {
     "sourceSeconds": 10,
     "defaultWindow": {
-      "from": 6.667,
-      "to": 10
+      "from": 2.5,
+      "to": 5.833
     },
     "recipes": [
       {
-        "id": "roll-to-gift",
-        "label": "Roll to finished gift",
+        "id": "talk-show-close",
+        "label": "Talk, show, close",
         "weight": 3,
         "clips": [
           {
             "modes": [
-              "roll-unroll"
+              "desk-talk"
             ]
           },
           {
             "modes": [
-              "wrapping-asmr"
+              "lift-and-tilt",
+              "turn-to-show"
             ]
           },
           {
             "modes": [
-              "wrapped-showcase"
+              "close-to-lens",
+              "touch-the-detail"
             ]
           }
         ]
       },
       {
-        "id": "review-story",
-        "label": "Review story",
+        "id": "lean-close-lift",
+        "label": "Lean in, close, lift",
         "weight": 2,
         "clips": [
           {
             "modes": [
-              "held-review"
+              "lean-in"
             ]
           },
           {
             "modes": [
-              "detail-tour"
+              "close-to-lens"
             ]
           },
           {
             "modes": [
-              "festive-scene"
-            ]
-          }
-        ]
-      },
-      {
-        "id": "gift-moment",
-        "label": "Gift moment",
-        "weight": 1,
-        "clips": [
-          {
-            "modes": [
-              "wrapped-showcase"
-            ]
-          },
-          {
-            "modes": [
-              "gift-exchange"
-            ]
-          },
-          {
-            "modes": [
-              "unwrap-reaction"
+              "lift-and-tilt"
             ]
           }
         ]
@@ -91,9 +71,9 @@
     ]
   },
   "sections": {
-    "mood": "## VIDEO CONCEPT",
-    "cast": "## CAST AND ROLE",
-    "environment": "## ENVIRONMENT AND LIGHTING"
+    "mood": "## MOOD",
+    "cast": "## WHO IS IN FRAME",
+    "environment": "## SETTING"
   },
   "antiRepeat": {
     "window": 20,
@@ -106,405 +86,236 @@
   "compatibility": [],
   "composedForbiddenPhrases": [
     "garment",
-    "T-shirt",
-    "sleeve"
+    "T-shirt"
   ],
   "options": {
     "scenes": [
       {
-        "id": "wooden-table",
-        "label": "Wooden table",
+        "id": "home-table",
+        "label": "Home table",
         "tags": [],
-        "text": "PLACEHOLDER scene: wooden table, dressed for the occasion the design suggests."
-      },
-      {
-        "id": "craft-desk",
-        "label": "Craft desk",
-        "tags": [],
-        "text": "PLACEHOLDER scene: craft desk, dressed for the occasion the design suggests."
-      },
-      {
-        "id": "living-room",
-        "label": "Living room",
-        "tags": [],
-        "text": "PLACEHOLDER scene: living room, dressed for the occasion the design suggests."
-      },
-      {
-        "id": "mantel",
-        "label": "Fireplace mantel",
-        "tags": [],
-        "text": "PLACEHOLDER scene: fireplace mantel, dressed for the occasion the design suggests."
-      },
-      {
-        "id": "fur-rug",
-        "label": "Soft rug",
-        "tags": [],
-        "text": "PLACEHOLDER scene: soft rug, dressed for the occasion the design suggests."
-      },
-      {
-        "id": "kitchen",
-        "label": "Kitchen island",
-        "tags": [],
-        "text": "PLACEHOLDER scene: kitchen island, dressed for the occasion the design suggests."
+        "text": "A table in an ordinary home."
       }
     ],
     "casts": [
       {
-        "id": "hands-only",
-        "label": "Hands only",
+        "id": "young-woman",
+        "label": "Young woman",
         "tags": [],
-        "text": "PLACEHOLDER cast: only one adult's hands and forearms appear; no face."
-      },
-      {
-        "id": "woman",
-        "label": "Woman",
-        "tags": [],
-        "text": "PLACEHOLDER cast: one adult woman."
-      },
-      {
-        "id": "man",
-        "label": "Man",
-        "tags": [],
-        "text": "PLACEHOLDER cast: one adult man."
-      },
-      {
-        "id": "two-people",
-        "label": "Two people",
-        "tags": [],
-        "text": "PLACEHOLDER cast: a giver and a recipient in plain clothing."
+        "text": "One young woman."
       }
     ],
-    "lighting": [
-      {
-        "id": "window-daylight",
-        "label": "Soft window daylight",
-        "tags": [],
-        "text": "PLACEHOLDER lighting: soft window daylight."
-      },
-      {
-        "id": "warm-ambient",
-        "label": "Warm string-light glow",
-        "tags": [],
-        "text": "PLACEHOLDER lighting: warm string-light glow."
-      }
-    ],
+    "lighting": [],
     "moods": [
       {
-        "id": "gift-prep",
-        "label": "Gift prep",
+        "id": "friendly",
+        "label": "Friendly",
         "tags": [],
-        "text": "PLACEHOLDER mood: gift prep."
-      },
-      {
-        "id": "cozy-showcase",
-        "label": "Cozy showcase",
-        "tags": [],
-        "text": "PLACEHOLDER mood: cozy showcase."
-      },
-      {
-        "id": "happy-surprise",
-        "label": "Happy surprise",
-        "tags": [],
-        "text": "PLACEHOLDER mood: happy surprise."
+        "text": "A friendly review."
       }
     ]
   },
   "modes": [
     {
-      "id": "roll-unroll",
-      "label": "Roll Unroll Reveal",
+      "id": "desk-talk",
+      "label": "Talk and Point",
       "risk": "low",
       "weight": 20,
-      "block": "modes/roll-unroll.md",
+      "block": "modes/desk-talk.md",
       "scenes": [
-        "wooden-table",
-        "craft-desk"
+        "home-table"
       ],
       "casts": [
-        "hands-only"
+        "young-woman"
       ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
+      "lighting": [],
       "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
+        "friendly"
       ],
       "shotStructures": [
         "single"
       ],
       "scripts": [
         {
-          "id": "unroll-across-table",
-          "label": "Unroll across the table",
+          "id": "desk-talk-a",
+          "label": "Talk and Point A",
           "weight": 1,
-          "file": "scripts/roll-unroll/unroll-across-table.md",
-          "shotStructure": "single"
+          "file": "scripts/desk-talk/desk-talk-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
         }
       ],
       "forbiddenPhrases": []
     },
     {
-      "id": "wrapped-showcase",
-      "label": "Wrapped Gift Showcase",
-      "risk": "low",
+      "id": "lift-and-tilt",
+      "label": "Lift and Show",
+      "risk": "medium",
       "weight": 20,
-      "block": "modes/wrapped-showcase.md",
+      "block": "modes/lift-and-tilt.md",
       "scenes": [
-        "wooden-table",
-        "fur-rug",
-        "mantel"
+        "home-table"
       ],
       "casts": [
-        "hands-only"
+        "young-woman"
       ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
+      "lighting": [],
       "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
+        "friendly"
       ],
       "shotStructures": [
         "single"
       ],
       "scripts": [
         {
-          "id": "slow-slide",
-          "label": "Slow slide past the gifts",
+          "id": "lift-and-tilt-a",
+          "label": "Lift and Show A",
           "weight": 1,
-          "file": "scripts/wrapped-showcase/slow-slide.md",
-          "shotStructure": "single"
-        },
-        {
-          "id": "stack-and-turn",
-          "label": "Stack and turn",
-          "weight": 1,
-          "file": "scripts/wrapped-showcase/stack-and-turn.md",
-          "shotStructure": "single"
+          "file": "scripts/lift-and-tilt/lift-and-tilt-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
         }
       ],
       "forbiddenPhrases": []
     },
     {
-      "id": "held-review",
-      "label": "Held Roll Review",
+      "id": "close-to-lens",
+      "label": "Close to the Camera",
+      "risk": "medium",
+      "weight": 15,
+      "block": "modes/close-to-lens.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "close-to-lens-a",
+          "label": "Close to the Camera A",
+          "weight": 1,
+          "file": "scripts/close-to-lens/close-to-lens-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "touch-the-detail",
+      "label": "The Details",
       "risk": "low",
       "weight": 15,
-      "block": "modes/held-review.md",
+      "block": "modes/touch-the-detail.md",
       "scenes": [
-        "living-room",
-        "craft-desk"
+        "home-table"
       ],
       "casts": [
-        "woman",
-        "man"
+        "young-woman"
       ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
+      "lighting": [],
       "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
+        "friendly"
       ],
       "shotStructures": [
         "single"
       ],
       "scripts": [
         {
-          "id": "hold-and-present",
-          "label": "Hold and present",
+          "id": "touch-the-detail-a",
+          "label": "The Details A",
           "weight": 1,
-          "file": "scripts/held-review/hold-and-present.md",
-          "shotStructure": "single"
+          "file": "scripts/touch-the-detail/touch-the-detail-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
         }
       ],
       "forbiddenPhrases": []
     },
     {
-      "id": "wrapping-asmr",
-      "label": "Wrap-a-Gift ASMR",
+      "id": "turn-to-show",
+      "label": "Turn and Show",
       "risk": "medium",
-      "weight": 12,
-      "block": "modes/wrapping-asmr.md",
+      "weight": 15,
+      "block": "modes/turn-to-show.md",
       "scenes": [
-        "wooden-table",
-        "craft-desk"
+        "home-table"
       ],
       "casts": [
-        "hands-only"
+        "young-woman"
       ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
+      "lighting": [],
       "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
+        "friendly"
       ],
       "shotStructures": [
         "single"
       ],
       "scripts": [
         {
-          "id": "fold-and-tape",
-          "label": "Fold and tape",
+          "id": "turn-to-show-a",
+          "label": "Turn and Show A",
           "weight": 1,
-          "file": "scripts/wrapping-asmr/fold-and-tape.md",
-          "shotStructure": "single"
+          "file": "scripts/turn-to-show/turn-to-show-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
         }
       ],
       "forbiddenPhrases": []
     },
     {
-      "id": "detail-tour",
-      "label": "Print Detail Tour",
+      "id": "lean-in",
+      "label": "Lean In and Chat",
       "risk": "low",
-      "weight": 10,
-      "block": "modes/detail-tour.md",
+      "weight": 15,
+      "block": "modes/lean-in.md",
       "scenes": [
-        "wooden-table",
-        "fur-rug"
+        "home-table"
       ],
       "casts": [
-        "hands-only"
+        "young-woman"
       ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
+      "lighting": [],
       "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
+        "friendly"
       ],
       "shotStructures": [
         "single"
       ],
       "scripts": [
         {
-          "id": "macro-glide",
-          "label": "Macro glide",
+          "id": "lean-in-a",
+          "label": "Lean In and Chat A",
           "weight": 1,
-          "file": "scripts/detail-tour/macro-glide.md",
-          "shotStructure": "single"
-        }
-      ],
-      "forbiddenPhrases": []
-    },
-    {
-      "id": "festive-scene",
-      "label": "Festive Scene",
-      "risk": "medium",
-      "weight": 10,
-      "block": "modes/festive-scene.md",
-      "scenes": [
-        "mantel",
-        "living-room",
-        "fur-rug"
-      ],
-      "casts": [
-        "hands-only"
-      ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
-      "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
-      ],
-      "shotStructures": [
-        "single"
-      ],
-      "scripts": [
-        {
-          "id": "place-the-gift",
-          "label": "Place the gift",
-          "weight": 1,
-          "file": "scripts/festive-scene/place-the-gift.md",
-          "shotStructure": "single"
-        }
-      ],
-      "forbiddenPhrases": []
-    },
-    {
-      "id": "gift-exchange",
-      "label": "Gift Exchange Moment",
-      "risk": "high",
-      "weight": 8,
-      "block": "modes/gift-exchange.md",
-      "scenes": [
-        "living-room",
-        "kitchen"
-      ],
-      "casts": [
-        "two-people"
-      ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
-      "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
-      ],
-      "shotStructures": [
-        "single"
-      ],
-      "scripts": [
-        {
-          "id": "hand-over",
-          "label": "Hand over the gift",
-          "weight": 1,
-          "file": "scripts/gift-exchange/hand-over.md",
-          "shotStructure": "single"
-        }
-      ],
-      "forbiddenPhrases": []
-    },
-    {
-      "id": "unwrap-reaction",
-      "label": "Unwrap Reaction",
-      "risk": "high",
-      "weight": 5,
-      "block": "modes/unwrap-reaction.md",
-      "scenes": [
-        "living-room",
-        "kitchen"
-      ],
-      "casts": [
-        "woman",
-        "man"
-      ],
-      "lighting": [
-        "window-daylight",
-        "warm-ambient"
-      ],
-      "moods": [
-        "gift-prep",
-        "cozy-showcase",
-        "happy-surprise"
-      ],
-      "shotStructures": [
-        "single"
-      ],
-      "scripts": [
-        {
-          "id": "tear-open",
-          "label": "Tear open",
-          "weight": 1,
-          "file": "scripts/unwrap-reaction/tear-open.md",
-          "shotStructure": "single"
+          "file": "scripts/lean-in/lean-in-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
         }
       ],
       "forbiddenPhrases": []
