@@ -1,0 +1,513 @@
+{
+  "id": "giftwrap-concepts",
+  "version": "placeholder-v1",
+  "title": "Wrapping paper — auto concept, 8 presentation modes (PLACEHOLDER)",
+  "placeholder": true,
+  "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/giftwrap/ replaces it.",
+  "durationSeconds": 10,
+  "blocks": {
+    "core": "core.md",
+    "negatives": "negatives.md",
+    "output": "output.md",
+    "rights": "rights.md",
+    "craft": "craft.md"
+  },
+  "shotMix": {
+    "multiShotShare": 70
+  },
+  "montage": {
+    "sourceSeconds": 10,
+    "defaultWindow": {
+      "from": 6.667,
+      "to": 10
+    },
+    "recipes": [
+      {
+        "id": "roll-to-gift",
+        "label": "Roll to finished gift",
+        "weight": 3,
+        "clips": [
+          {
+            "modes": [
+              "roll-unroll"
+            ]
+          },
+          {
+            "modes": [
+              "wrapping-asmr"
+            ]
+          },
+          {
+            "modes": [
+              "wrapped-showcase"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "review-story",
+        "label": "Review story",
+        "weight": 2,
+        "clips": [
+          {
+            "modes": [
+              "held-review"
+            ]
+          },
+          {
+            "modes": [
+              "detail-tour"
+            ]
+          },
+          {
+            "modes": [
+              "festive-scene"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gift-moment",
+        "label": "Gift moment",
+        "weight": 1,
+        "clips": [
+          {
+            "modes": [
+              "wrapped-showcase"
+            ]
+          },
+          {
+            "modes": [
+              "gift-exchange"
+            ]
+          },
+          {
+            "modes": [
+              "unwrap-reaction"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "sections": {
+    "mood": "## VIDEO CONCEPT",
+    "cast": "## CAST AND ROLE",
+    "environment": "## ENVIRONMENT AND LIGHTING"
+  },
+  "antiRepeat": {
+    "window": 20,
+    "lastPenalty": 0.25,
+    "recentCount": 3,
+    "recentPenalty": 0.6,
+    "comboWindow": 20,
+    "comboAttempts": 12
+  },
+  "compatibility": [],
+  "composedForbiddenPhrases": [
+    "garment",
+    "T-shirt",
+    "sleeve"
+  ],
+  "options": {
+    "scenes": [
+      {
+        "id": "wooden-table",
+        "label": "Wooden table",
+        "tags": [],
+        "text": "PLACEHOLDER scene: wooden table, dressed for the occasion the design suggests."
+      },
+      {
+        "id": "craft-desk",
+        "label": "Craft desk",
+        "tags": [],
+        "text": "PLACEHOLDER scene: craft desk, dressed for the occasion the design suggests."
+      },
+      {
+        "id": "living-room",
+        "label": "Living room",
+        "tags": [],
+        "text": "PLACEHOLDER scene: living room, dressed for the occasion the design suggests."
+      },
+      {
+        "id": "mantel",
+        "label": "Fireplace mantel",
+        "tags": [],
+        "text": "PLACEHOLDER scene: fireplace mantel, dressed for the occasion the design suggests."
+      },
+      {
+        "id": "fur-rug",
+        "label": "Soft rug",
+        "tags": [],
+        "text": "PLACEHOLDER scene: soft rug, dressed for the occasion the design suggests."
+      },
+      {
+        "id": "kitchen",
+        "label": "Kitchen island",
+        "tags": [],
+        "text": "PLACEHOLDER scene: kitchen island, dressed for the occasion the design suggests."
+      }
+    ],
+    "casts": [
+      {
+        "id": "hands-only",
+        "label": "Hands only",
+        "tags": [],
+        "text": "PLACEHOLDER cast: only one adult's hands and forearms appear; no face."
+      },
+      {
+        "id": "woman",
+        "label": "Woman",
+        "tags": [],
+        "text": "PLACEHOLDER cast: one adult woman."
+      },
+      {
+        "id": "man",
+        "label": "Man",
+        "tags": [],
+        "text": "PLACEHOLDER cast: one adult man."
+      },
+      {
+        "id": "two-people",
+        "label": "Two people",
+        "tags": [],
+        "text": "PLACEHOLDER cast: a giver and a recipient in plain clothing."
+      }
+    ],
+    "lighting": [
+      {
+        "id": "window-daylight",
+        "label": "Soft window daylight",
+        "tags": [],
+        "text": "PLACEHOLDER lighting: soft window daylight."
+      },
+      {
+        "id": "warm-ambient",
+        "label": "Warm string-light glow",
+        "tags": [],
+        "text": "PLACEHOLDER lighting: warm string-light glow."
+      }
+    ],
+    "moods": [
+      {
+        "id": "gift-prep",
+        "label": "Gift prep",
+        "tags": [],
+        "text": "PLACEHOLDER mood: gift prep."
+      },
+      {
+        "id": "cozy-showcase",
+        "label": "Cozy showcase",
+        "tags": [],
+        "text": "PLACEHOLDER mood: cozy showcase."
+      },
+      {
+        "id": "happy-surprise",
+        "label": "Happy surprise",
+        "tags": [],
+        "text": "PLACEHOLDER mood: happy surprise."
+      }
+    ]
+  },
+  "modes": [
+    {
+      "id": "roll-unroll",
+      "label": "Roll Unroll Reveal",
+      "risk": "low",
+      "weight": 20,
+      "block": "modes/roll-unroll.md",
+      "scenes": [
+        "wooden-table",
+        "craft-desk"
+      ],
+      "casts": [
+        "hands-only"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "unroll-across-table",
+          "label": "Unroll across the table",
+          "weight": 1,
+          "file": "scripts/roll-unroll/unroll-across-table.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "wrapped-showcase",
+      "label": "Wrapped Gift Showcase",
+      "risk": "low",
+      "weight": 20,
+      "block": "modes/wrapped-showcase.md",
+      "scenes": [
+        "wooden-table",
+        "fur-rug",
+        "mantel"
+      ],
+      "casts": [
+        "hands-only"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "slow-slide",
+          "label": "Slow slide past the gifts",
+          "weight": 1,
+          "file": "scripts/wrapped-showcase/slow-slide.md",
+          "shotStructure": "single"
+        },
+        {
+          "id": "stack-and-turn",
+          "label": "Stack and turn",
+          "weight": 1,
+          "file": "scripts/wrapped-showcase/stack-and-turn.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "held-review",
+      "label": "Held Roll Review",
+      "risk": "low",
+      "weight": 15,
+      "block": "modes/held-review.md",
+      "scenes": [
+        "living-room",
+        "craft-desk"
+      ],
+      "casts": [
+        "woman",
+        "man"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "hold-and-present",
+          "label": "Hold and present",
+          "weight": 1,
+          "file": "scripts/held-review/hold-and-present.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "wrapping-asmr",
+      "label": "Wrap-a-Gift ASMR",
+      "risk": "medium",
+      "weight": 12,
+      "block": "modes/wrapping-asmr.md",
+      "scenes": [
+        "wooden-table",
+        "craft-desk"
+      ],
+      "casts": [
+        "hands-only"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "fold-and-tape",
+          "label": "Fold and tape",
+          "weight": 1,
+          "file": "scripts/wrapping-asmr/fold-and-tape.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "detail-tour",
+      "label": "Print Detail Tour",
+      "risk": "low",
+      "weight": 10,
+      "block": "modes/detail-tour.md",
+      "scenes": [
+        "wooden-table",
+        "fur-rug"
+      ],
+      "casts": [
+        "hands-only"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "macro-glide",
+          "label": "Macro glide",
+          "weight": 1,
+          "file": "scripts/detail-tour/macro-glide.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "festive-scene",
+      "label": "Festive Scene",
+      "risk": "medium",
+      "weight": 10,
+      "block": "modes/festive-scene.md",
+      "scenes": [
+        "mantel",
+        "living-room",
+        "fur-rug"
+      ],
+      "casts": [
+        "hands-only"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "place-the-gift",
+          "label": "Place the gift",
+          "weight": 1,
+          "file": "scripts/festive-scene/place-the-gift.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "gift-exchange",
+      "label": "Gift Exchange Moment",
+      "risk": "high",
+      "weight": 8,
+      "block": "modes/gift-exchange.md",
+      "scenes": [
+        "living-room",
+        "kitchen"
+      ],
+      "casts": [
+        "two-people"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "hand-over",
+          "label": "Hand over the gift",
+          "weight": 1,
+          "file": "scripts/gift-exchange/hand-over.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "unwrap-reaction",
+      "label": "Unwrap Reaction",
+      "risk": "high",
+      "weight": 5,
+      "block": "modes/unwrap-reaction.md",
+      "scenes": [
+        "living-room",
+        "kitchen"
+      ],
+      "casts": [
+        "woman",
+        "man"
+      ],
+      "lighting": [
+        "window-daylight",
+        "warm-ambient"
+      ],
+      "moods": [
+        "gift-prep",
+        "cozy-showcase",
+        "happy-surprise"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "tear-open",
+          "label": "Tear open",
+          "weight": 1,
+          "file": "scripts/unwrap-reaction/tear-open.md",
+          "shotStructure": "single"
+        }
+      ],
+      "forbiddenPhrases": []
+    }
+  ]
+}
