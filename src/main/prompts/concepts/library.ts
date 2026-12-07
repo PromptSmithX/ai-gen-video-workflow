@@ -157,7 +157,7 @@ function parseModeBlock(blockText: string): ModeBlockSections {
  * Loads and validates a concept library from directory `dir`.
  * Pure and deterministic. Returns `{ library }` on success, or `{ warning }` on any failure.
  */
-export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
+export function loadConceptLibrary(dir: string, expectedId = CONCEPT_TEMPLATE_ID): LoadConceptLibraryResult {
   try {
     if (!dir || typeof dir !== 'string') {
       return { warning: FIXED_WARNING };
@@ -214,9 +214,8 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
       }
     }
 
-    // manifest.id === CONCEPT_TEMPLATE_ID
-    if (manifest.id !== CONCEPT_TEMPLATE_ID) {
-      return { warning: FIXED_WARNING };
+    if (manifest.id !== expectedId) {
+      return { warning: `Concept library id must be ${expectedId}` };
     }
 
     // Unique ids for modes
