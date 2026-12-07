@@ -6,6 +6,54 @@ Reference: Product Brief §0, §9, §10, §12.
 
 ---
 
+## Status for 0.2.6 (2026-12-04, internal employee build)
+
+**Artifact:** `POD Video Studio Setup 0.2.6.exe`, 359,606,970 bytes (342.9 MB), built to `D:\pod-release-0.2.6\`
+(outside the repo — see the `.asar` gotcha below).
+**SHA-256:** `29FFF449573D7254BC752F9C5B805B5D5060C9F56B54883A962618A5097FAFF7`
+
+Three changes on top of 0.2.5:
+
+- **Shorter recovery when Muse returns no video.** `OUTPUT_MISSING_MAX_RETRIES` 4 → 2: each montage clip gets one
+  generation plus two fresh-chat retries (3 attempts, was 5), then it is skipped and the saved clips are exported
+  (`Completed · n/3 shots`). Employees complained about the wait; on a licensed-photo shirt the old budget meant up
+  to ~15 wasted generations per video.
+- **Lean concept layout, company concept library v14.** Libraries may declare `blocks.craft`; composed clips then
+  carry product and print requirements first and hands/fabric/look after the script (~9k characters instead of
+  ~20k). `mirror-ootd` is no longer in any montage recipe: mirror footage reverses printed text. held-review still
+  sends the company Master verbatim.
+- Montage diversity checkpoint and partial export (commit `c8f1239` and `07ac844`).
+
+Proven live before packaging (dev build, normal Create path, 3 SKUs, 2026-12-04): two shirts completed 3/3 clips at
+first attempt (3.9 and 7.6 min); the licensed-photo shirt kept 1/3 (held-review and flat-lay refused 3 times each,
+`integrity_check_failed`) and exported an 8 s video in 12.8 min.
+
+Verified in `win-unpacked/resources/`: concept library **v14** with `craft.md`, no `rightsDetail`, no `mirror-ootd` in
+any recipe; only `prompts/company/concepts/tshirt` shipped (draft and backup libraries moved out of `prompts/` before
+the final build, after the first build was found to carry them); no `samples/`, no `.env`. `ffmpeg.exe` and
+`ffprobe.exe` executed from inside the package with PATH stripped to the system directories, both exit 0. The
+bundled main inlines the budget as `current.attempt >= 3`. The shipped prompts rendered through the app's own
+`loadConceptLibrary` / `createPromptService`: **1,050 prompts**, all 7 recipe modes and all 6 recipes, no errors, all
+quality checks passing, longest 31,830 of 32,000 (margin **170**). Launching the unpacked build logged none of
+`concept_library_warning`, `video_stitcher_unavailable` or `calendar_compositor_unavailable`.
+
+Gates: typecheck green on both projects; `npm run lint` 0 errors (1 pre-existing `react-hooks/exhaustive-deps`
+warning); `npm test` 54 files / **567 passed**.
+
+**Deviations, recorded rather than waved through:**
+
+- **`npm audit --audit-level=high` exits 1** on a new `tar <= 8.0.1` advisory. `tar` is pulled only by
+  `electron-builder` / `node-gyp` (build tools) and is not in the package; `npm audit --omit=dev --audit-level=high`
+  exits 0. Upgrade electron-builder when a release with a fixed `tar` is available.
+- **Gitleaks still not installed.** Replaced by a scan of every tracked file for 45-character fragments of the
+  company prompts: no new hits; the only fragments found are public placeholder or category text already in `HEAD`.
+- **An admin can no longer force `mirror-ootd`** in the Create screen: no recipe opens with it, so planning returns
+  *"A three-shot montage could not be planned"*. `lifestyle` already behaved this way. Employees cannot force modes.
+
+_Superseded — 0.2.5: 359,596,465 bytes, SHA-256 `50245FA30D1D41B88032349B796A189DA6B19A27963C8FE9DFD422F1333F0D08`._
+
+---
+
 ## Status for 0.2.5 (2026-12-01, internal employee build)
 
 **Artifact:** `POD Video Studio Setup 0.2.5.exe`, 359,596,465 bytes (342.9 MB), built to `D:\pod-release-0.2.5\`

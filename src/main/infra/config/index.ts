@@ -106,7 +106,7 @@ export function assertDataDir(dataDir: string): void {
 const categorySchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
-  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'other']),
+  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'gift-wrap', 'other']),
 });
 
 const numberBoundsSchema = z.object({
@@ -401,6 +401,11 @@ export function loadConfig(args: {
       categories = [...stored, defaultDeskCalendar];
     } else {
       categories = stored;
+    }
+    const hasGiftWrap = categories.some((c) => c.id === 'wrapping-paper' || c.promptGroup === 'gift-wrap');
+    if (!hasGiftWrap) {
+      const defaultGiftWrap = DEFAULT_CATEGORIES.find((c) => c.id === 'wrapping-paper');
+      if (defaultGiftWrap) categories = [...categories, defaultGiftWrap];
     }
   }
 

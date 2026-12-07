@@ -1,5 +1,5 @@
 /**
- * T-shirt concept composition ("Prompt Composition System"). Shared contract: changing it needs the lead's approval.
+ * Concept composition ("Prompt Composition System") shared contracts.
  *
  * A concept-template prompt is not one fixed text. Main picks ONE presentation mode (weighted, with anti-repeat over
  * recent jobs), then only mode-compatible scene / cast / lighting / mood / script options, and composes the prompt
@@ -18,16 +18,58 @@ import { z } from 'zod';
 
 /** Virtual template id. Listed by the PromptService only when a concept library is loaded. */
 export const CONCEPT_TEMPLATE_ID = 'tshirt-concepts';
+export const GIFTWRAP_CONCEPT_TEMPLATE_ID = 'giftwrap-concepts';
+
+export interface ConceptTemplateDef {
+  /** Template id = library.json `id`. */
+  id: string;
+  /** Library folder name under prompts/company/concepts/ and prompts/concepts/. */
+  dir: string;
+  /** Category ids that use this template. */
+  categoryIds: readonly string[];
+  /** Short product label for UI. */
+  label: string;
+}
+
+export const CONCEPT_TEMPLATES: readonly ConceptTemplateDef[] = [
+  { id: CONCEPT_TEMPLATE_ID, dir: 'tshirt', categoryIds: ['t-shirt'], label: 'T-shirt' },
+  { id: GIFTWRAP_CONCEPT_TEMPLATE_ID, dir: 'giftwrap', categoryIds: ['wrapping-paper'], label: 'Wrapping paper' },
+];
 
 /** Category ids whose default template is the concept template. Every other category keeps its current default. */
-export const CONCEPT_CATEGORY_IDS: readonly string[] = ['t-shirt'];
+export const CONCEPT_CATEGORY_IDS: readonly string[] = CONCEPT_TEMPLATES.flatMap((template) => [...template.categoryIds]);
 
 export function isConceptTemplateId(id: string): boolean {
-  return id === CONCEPT_TEMPLATE_ID;
+  return CONCEPT_TEMPLATES.some((template) => template.id === id);
 }
 
 export function isConceptCategory(categoryId: string): boolean {
   return CONCEPT_CATEGORY_IDS.includes(categoryId);
+}
+
+export function getConceptTemplateDef(id: string): ConceptTemplateDef | undefined {
+  return CONCEPT_TEMPLATES.find((template) => template.id === id);
+}
+
+export function conceptTemplateIdForCategory(categoryId: string): string | null {
+  return CONCEPT_TEMPLATES.find((template) => template.categoryIds.includes(categoryId))?.id ?? null;
+}
+
+export function isConceptPairValid(templateId: string, categoryId: string): boolean {
+  return getConceptTemplateDef(templateId)?.categoryIds.includes(categoryId) ?? false;
+}
+
+export function isNonTshirtConceptTemplateId(id: string): boolean {
+  return isConceptTemplateId(id) && id !== CONCEPT_TEMPLATE_ID;
+}
+
+export function conceptPairErrorMessage(templateId: string, categoryId: string): string {
+  if (templateId === CONCEPT_TEMPLATE_ID) {
+    return 'The T-shirt concept template is only available for the T-shirt category';
+  }
+  const template = getConceptTemplateDef(templateId);
+  const categoryLabel = categoryId === 'wrapping-paper' ? 'Wrapping Paper' : categoryId;
+  return `The ${template?.label ?? 'Concept'} concept template is only available for the ${categoryLabel} category`;
 }
 
 /** Shot structures. Phase 1 libraries use only 'single' (one continuous take per Muse generation). */
@@ -69,7 +111,7 @@ export const ConceptExtraLocationSchema = z.object({ sceneId: ConceptIdSchema, l
 export type ConceptExtraLocation = z.infer<typeof ConceptExtraLocationSchema>;
 export const ConceptMontageClipSchema = z.object({ modeId: ConceptIdSchema, scriptId: ConceptIdSchema, sceneId: ConceptIdSchema.nullable(), castId: ConceptIdSchema.nullable(), lightingId: ConceptIdSchema.nullable(), moodId: ConceptIdSchema.nullable(), window: ConceptMontageWindowSchema });
 export type ConceptMontageClip = z.infer<typeof ConceptMontageClipSchema>;
-export interface ConceptShotMixSummary { defaultShare: number; share: number; montage: boolean; }
+export interface ConceptShotMixSummary { defaultShare: number; share: number; montage: boolean; requiredClips?: 3; }
 
 /** Admin weight overrides: mode id → weight (0 = disabled). Modes missing here keep their library weight. */
 export const ConceptWeightsSchema = z.record(ConceptIdSchema, z.number().min(0).max(1000));
@@ -276,6 +318,12 @@ export const ConceptLibraryManifestSchema = z.object({
      * Master, which leaves barely 250 characters under the 32,000 limit; composed modes have over 12,000 free.
      */
     rightsDetail: ConceptFileSchema.optional(),
+    /**
+     * Optional craft block (hands, fabric physics, people, look and sound). When present, composed modes use the
+     * lean layout: core directly after the rights blocks, before the mode opening, and craft after the script.
+     * A library without it renders exactly as before.
+     */
+    craft: ConceptFileSchema.optional(),
   }),
   shotMix: z.object({ multiShotShare: z.number().int().min(0).max(100) }).optional(),
   shotForbiddenPhrases: z.object({ single: z.array(z.string().min(1).max(200)).max(50).default([]), multi: z.array(z.string().min(1).max(200)).max(50).default([]) }).optional(),

@@ -5,6 +5,7 @@ import { Queue } from './Queue';
 import { setApiOverride } from '../api';
 import type { PodApi, JobView } from '@shared/ipc';
 import { JOB_STATE_LABELS } from '@shared/job-state';
+import { OUTPUT_MISSING_MAX_RETRIES } from '@shared/output-missing-recovery';
 
 describe('Queue Screen', () => {
   let mockApi: PodApi;
@@ -149,6 +150,7 @@ describe('Queue Screen', () => {
         regenerate: vi.fn(),
         resolveAmbiguous: mockResolveAmbiguous,
         retryDownload: vi.fn(),
+        useSavedClips: vi.fn(),
         cancel: vi.fn(),
         setReview: vi.fn(),
         onUpdated: vi.fn().mockReturnValue(() => {}),
@@ -169,6 +171,32 @@ describe('Queue Screen', () => {
     };
 
     setApiOverride(mockApi);
+  });
+
+  it('offers local saved-shot export without opening a generation confirmation', async () => {
+    const failed: JobView = { ...activeJobNoProgress, job: { ...activeJobNoProgress.job, state: 'FAILED_PROVIDER', errorCode: 'OUTPUT_MISSING', attempt: 4 }, stateLabel: 'Failed', nextActions: ['use_saved_clips', 'regenerate'] };
+    mockList.mockResolvedValue({ ok: true, data: [failed] });
+    mockApi.jobs.useSavedClips = vi.fn().mockResolvedValue({ ok: true, data: failed });
+    render(<Queue />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use saved shots' }));
+    await waitFor(() => expect(mockApi.jobs.useSavedClips).toHaveBeenCalledWith({ jobId: failed.job.id }));
+    expect(mockApi.jobs.create).not.toHaveBeenCalled();
+    expect(mockApi.jobs.retry).not.toHaveBeenCalled();
+    expect(screen.queryByText('Confirm Retry')).toBeNull();
+  });
+
+  it('shows a partial completion as completed with a saved-shot explanation', async () => {
+    const partial: JobView = {
+      ...activeJobNoProgress,
+      job: { ...activeJobNoProgress.job, state: 'SUCCEEDED', errorCode: null, attempt: 4, partialMontageResult: { includedClipIndices: [0, 1], failedClipIndex: 2, reason: 'OUTPUT_MISSING', targetDurationSeconds: 10 } },
+      stateLabel: 'Completed · 2/3 shots',
+      nextActions: ['regenerate'],
+    };
+    mockList.mockResolvedValue({ ok: true, data: [partial] });
+    render(<Queue />);
+    expect(await screen.findByText('Completed · 2/3 shots')).toBeDefined();
+    expect(screen.getByText(/Shots 3 could not be generated after their retries/)).toBeDefined();
+    expect(screen.queryByText('Failed')).toBeNull();
   });
 
   it('Queue renders indeterminate state (no % text) when progress is null; renders only actions from nextActions', async () => {
@@ -323,7 +351,7 @@ describe('Queue Screen', () => {
     mockList.mockResolvedValue({ ok: true, data: [recovery] });
     vi.mocked(mockApi.jobs.cancel).mockResolvedValue({ ok: true, data: recovery });
     const view = render(<Queue />);
-    await waitFor(() => expect(screen.getByText('Retrying clip 1/1 · retry 1/3')).toBeDefined());
+    await waitFor(() => expect(screen.getByText(`Retrying clip 1/1 · retry 1/${OUTPUT_MISSING_MAX_RETRIES}`)).toBeDefined());
     expect(screen.getByText('Muse replied without a video. Completed clips are saved.')).toBeDefined();
     expect(screen.getByText(/Trying again in \ds\./)).toBeDefined();
     expect(screen.queryByText(/copyright/i)).toBeNull();
@@ -334,7 +362,7 @@ describe('Queue Screen', () => {
     view.unmount();
     mockList.mockResolvedValue({ ok: true, data: [{ ...recovery, job: { ...recovery.job, state: 'RUNNING', attempt: 3, retryNotBefore: null } }] });
     const running = render(<Queue />);
-    await waitFor(() => expect(screen.getByText('Retrying clip 1/1 · retry 2/3')).toBeDefined());
+    await waitFor(() => expect(screen.getByText(`Retrying clip 1/1 · retry 2/${OUTPUT_MISSING_MAX_RETRIES}`)).toBeDefined());
     expect(screen.getByText('Generating in a new Muse chat.')).toBeDefined();
     running.unmount();
   });

@@ -27,6 +27,7 @@ export const IPC = {
   jobsRegenerate: 'jobs:regenerate',
   jobsResolveAmbiguous: 'jobs:resolveAmbiguous',
   jobsRetryDownload: 'jobs:retryDownload',
+  jobsUseSavedClips: 'jobs:useSavedClips',
   jobsCancel: 'jobs:cancel',
   jobsSetReview: 'jobs:setReview',
   libraryOpenFolder: 'library:openFolder',

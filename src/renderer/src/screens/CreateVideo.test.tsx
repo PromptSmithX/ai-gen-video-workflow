@@ -223,6 +223,7 @@ describe('CreateVideo Screen', () => {
         regenerate: vi.fn(),
         resolveAmbiguous: vi.fn(),
         retryDownload: vi.fn(),
+        useSavedClips: vi.fn(),
         cancel: vi.fn(),
         setReview: vi.fn(),
         onUpdated: vi.fn().mockReturnValue(() => {}),
@@ -1290,5 +1291,43 @@ describe('CreateVideo Screen', () => {
     expect(notice.textContent).toMatch(/Queue/i);
     expect(notice.className).toContain('info-text');
     expect(notice.closest('.card')?.getAttribute('style') ?? '').not.toContain('warning');
+  });
+
+  const configureSimpleConcepts = (includeGiftwrap = true) => {
+    mockApi.catalog.listCategories = vi.fn().mockResolvedValue({ ok: true, data: [
+      { id: 't-shirt', label: 'T-shirt', promptGroup: 'apparel' },
+      { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' },
+    ] });
+    const templates = [{ id: 'tshirt-concepts', version: 'v1', title: 'T-shirt concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes: [] as never[] }, ...(includeGiftwrap ? [{ id: 'giftwrap-concepts', version: 'v1', title: 'Wrapping paper concepts', isPlaceholder: true, source: 'builtin' as const, isDefault: true, createdAt: null, note: null, conceptModes: [] as never[] }] : [])];
+    mockApi.prompts.listTemplates = vi.fn().mockResolvedValue({ ok: true, data: templates });
+    setApiOverride(mockApi);
+  };
+
+  it('simple mode defaults to T-shirt with the T-shirt concept template', async () => {
+    configureSimpleConcepts();
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(mockPromptPreview).toHaveBeenCalled());
+    expect(mockPromptPreview.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ categoryId: 't-shirt', templateId: 'tshirt-concepts' }));
+  });
+
+  it('simple mode toggle to wrapping paper creates the job with wrapping-paper and giftwrap-concepts', async () => {
+    configureSimpleConcepts();
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('simple-product-toggle')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: 'Wrapping paper' }));
+    fireEvent.click(screen.getByRole('button', { name: /Browse/i }));
+    fireEvent.change(screen.getByLabelText(/SKU/i), { target: { value: 'GW-001' } });
+    await waitFor(() => expect((screen.getByRole('button', { name: /Generate video/i }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Generate video/i }));
+    await waitFor(() => expect(mockJobCreate).toHaveBeenCalled());
+    expect(mockJobCreate.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'wrapping-paper', templateId: 'giftwrap-concepts' }));
+    expect(mockPromptPreview.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ categoryId: 'wrapping-paper', templateId: 'giftwrap-concepts' }));
+  });
+
+  it('simple mode hides the product toggle when the giftwrap template is not listed', async () => {
+    configureSimpleConcepts(false);
+    render(<CreateVideo isAdmin={false} providerStatus={mockProviderStatus} onJobCreated={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByTestId('simple-product-toggle')).toBeNull());
+    expect(screen.getByLabelText(/Upload mockup image dropzone/i)).toBeDefined();
   });
 });

@@ -38,6 +38,7 @@ const api: PodApi = {
     regenerate: (input) => ipcRenderer.invoke(IPC.jobsRegenerate, input),
     resolveAmbiguous: (input) => ipcRenderer.invoke(IPC.jobsResolveAmbiguous, input),
     retryDownload: (input) => ipcRenderer.invoke(IPC.jobsRetryDownload, input),
+    useSavedClips: (input) => ipcRenderer.invoke(IPC.jobsUseSavedClips, input),
     cancel: (input) => ipcRenderer.invoke(IPC.jobsCancel, input),
     setReview: (input) => ipcRenderer.invoke(IPC.jobsSetReview, input),
     onUpdated: (listener) => {

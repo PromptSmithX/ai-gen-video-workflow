@@ -31,6 +31,8 @@ export interface LoadedConceptLibrary {
     rights?: string;
     /** Longer rights statement, appended to `rights` for composed modes only (a preset mode has no room). */
     rightsDetail?: string;
+    /** Craft block of the lean layout; absent in libraries that use the original composed order. */
+    craft?: string;
   };
   modeBlocks: Record<string, ModeBlockSections>;
   modeVariations: Record<string, string>;
@@ -155,7 +157,7 @@ function parseModeBlock(blockText: string): ModeBlockSections {
  * Loads and validates a concept library from directory `dir`.
  * Pure and deterministic. Returns `{ library }` on success, or `{ warning }` on any failure.
  */
-export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
+export function loadConceptLibrary(dir: string, expectedId = CONCEPT_TEMPLATE_ID): LoadConceptLibraryResult {
   try {
     if (!dir || typeof dir !== 'string') {
       return { warning: FIXED_WARNING };
@@ -212,9 +214,8 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
       }
     }
 
-    // manifest.id === CONCEPT_TEMPLATE_ID
-    if (manifest.id !== CONCEPT_TEMPLATE_ID) {
-      return { warning: FIXED_WARNING };
+    if (manifest.id !== expectedId) {
+      return { warning: expectedId === CONCEPT_TEMPLATE_ID ? FIXED_WARNING : `Concept library id must be ${expectedId}` };
     }
 
     // Unique ids for modes
@@ -267,6 +268,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
     const outputMultiShot = manifest.blocks.outputMultiShot ? readFileSafe(realBaseDir, manifest.blocks.outputMultiShot) : undefined;
     const rights = manifest.blocks.rights ? readFileSafe(realBaseDir, manifest.blocks.rights) : undefined;
     const rightsDetail = manifest.blocks.rightsDetail ? readFileSafe(realBaseDir, manifest.blocks.rightsDetail) : undefined;
+    const craft = manifest.blocks.craft ? readFileSafe(realBaseDir, manifest.blocks.craft) : undefined;
 
     // core contains exactly one {{category_rules}}
     const coreMatches = coreText.match(/\{\{\s*category_rules\s*\}\}/g);
@@ -283,6 +285,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
       negativesText,
       outputText,
       ...(outputMultiShot ? [outputMultiShot] : []),
+      ...(craft ? [craft] : []),
       manifest.sections.mood,
       manifest.sections.cast,
       manifest.sections.environment,
@@ -361,6 +364,7 @@ export function loadConceptLibrary(dir: string): LoadConceptLibraryResult {
           ...(outputMultiShot ? { outputMultiShot } : {}),
           ...(rights ? { rights } : {}),
           ...(rightsDetail ? { rightsDetail } : {}),
+          ...(craft ? { craft } : {}),
         },
         modeBlocks,
         modeVariations,

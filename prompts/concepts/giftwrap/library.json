@@ -1,0 +1,324 @@
+{
+  "id": "giftwrap-concepts",
+  "version": "placeholder-review-v1",
+  "title": "Wrapping paper — review concepts, 6 modes (PLACEHOLDER)",
+  "placeholder": true,
+  "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/giftwrap/ replaces it.",
+  "durationSeconds": 10,
+  "blocks": {
+    "core": "core.md",
+    "negatives": "negatives.md",
+    "output": "output.md",
+    "rights": "rights.md",
+    "craft": "craft.md"
+  },
+  "shotMix": {
+    "multiShotShare": 70
+  },
+  "montage": {
+    "sourceSeconds": 10,
+    "defaultWindow": {
+      "from": 2.5,
+      "to": 5.833
+    },
+    "recipes": [
+      {
+        "id": "talk-show-close",
+        "label": "Talk, show, close",
+        "weight": 3,
+        "clips": [
+          {
+            "modes": [
+              "desk-talk"
+            ]
+          },
+          {
+            "modes": [
+              "lift-and-tilt",
+              "turn-to-show"
+            ]
+          },
+          {
+            "modes": [
+              "close-to-lens",
+              "touch-the-detail"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "lean-close-lift",
+        "label": "Lean in, close, lift",
+        "weight": 2,
+        "clips": [
+          {
+            "modes": [
+              "lean-in"
+            ]
+          },
+          {
+            "modes": [
+              "close-to-lens"
+            ]
+          },
+          {
+            "modes": [
+              "lift-and-tilt"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "sections": {
+    "mood": "## MOOD",
+    "cast": "## WHO IS IN FRAME",
+    "environment": "## SETTING"
+  },
+  "antiRepeat": {
+    "window": 20,
+    "lastPenalty": 0.25,
+    "recentCount": 3,
+    "recentPenalty": 0.6,
+    "comboWindow": 20,
+    "comboAttempts": 12
+  },
+  "compatibility": [],
+  "composedForbiddenPhrases": [
+    "garment",
+    "T-shirt"
+  ],
+  "options": {
+    "scenes": [
+      {
+        "id": "home-table",
+        "label": "Home table",
+        "tags": [],
+        "text": "A table in an ordinary home."
+      }
+    ],
+    "casts": [
+      {
+        "id": "young-woman",
+        "label": "Young woman",
+        "tags": [],
+        "text": "One young woman."
+      }
+    ],
+    "lighting": [],
+    "moods": [
+      {
+        "id": "friendly",
+        "label": "Friendly",
+        "tags": [],
+        "text": "A friendly review."
+      }
+    ]
+  },
+  "modes": [
+    {
+      "id": "desk-talk",
+      "label": "Talk and Point",
+      "risk": "low",
+      "weight": 20,
+      "block": "modes/desk-talk.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "desk-talk-a",
+          "label": "Talk and Point A",
+          "weight": 1,
+          "file": "scripts/desk-talk/desk-talk-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "lift-and-tilt",
+      "label": "Lift and Show",
+      "risk": "medium",
+      "weight": 20,
+      "block": "modes/lift-and-tilt.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "lift-and-tilt-a",
+          "label": "Lift and Show A",
+          "weight": 1,
+          "file": "scripts/lift-and-tilt/lift-and-tilt-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "close-to-lens",
+      "label": "Close to the Camera",
+      "risk": "medium",
+      "weight": 15,
+      "block": "modes/close-to-lens.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "close-to-lens-a",
+          "label": "Close to the Camera A",
+          "weight": 1,
+          "file": "scripts/close-to-lens/close-to-lens-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "touch-the-detail",
+      "label": "The Details",
+      "risk": "low",
+      "weight": 15,
+      "block": "modes/touch-the-detail.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "touch-the-detail-a",
+          "label": "The Details A",
+          "weight": 1,
+          "file": "scripts/touch-the-detail/touch-the-detail-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "turn-to-show",
+      "label": "Turn and Show",
+      "risk": "medium",
+      "weight": 15,
+      "block": "modes/turn-to-show.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "turn-to-show-a",
+          "label": "Turn and Show A",
+          "weight": 1,
+          "file": "scripts/turn-to-show/turn-to-show-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "lean-in",
+      "label": "Lean In and Chat",
+      "risk": "low",
+      "weight": 15,
+      "block": "modes/lean-in.md",
+      "scenes": [
+        "home-table"
+      ],
+      "casts": [
+        "young-woman"
+      ],
+      "lighting": [],
+      "moods": [
+        "friendly"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "lean-in-a",
+          "label": "Lean In and Chat A",
+          "weight": 1,
+          "file": "scripts/lean-in/lean-in-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    }
+  ]
+}

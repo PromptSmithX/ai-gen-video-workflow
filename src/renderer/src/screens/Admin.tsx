@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import type { Category } from '@shared/domain';
 import type { PromptTemplate, PromptTemplateSummary, QualityReport } from '@shared/prompt';
 import type { DiagnosticsPreview, ProviderStatus } from '@shared/ipc';
-import { isConceptTemplateId } from '@shared/concepts';
+import { CONCEPT_TEMPLATE_ID, getConceptTemplateDef, isConceptTemplateId } from '@shared/concepts';
 import { getApi } from '../api';
 import { en } from '../i18n/en';
 import { useToast } from '../components/Toast';
@@ -80,7 +80,10 @@ function AdminContent({
   const [validationReport, setValidationReport] = useState<QualityReport | null>(null);
   const [templateErrors, setTemplateErrors] = useState<string[]>([]);
   const [conceptWeights, setConceptWeights] = useState<Record<string, number>>({});
+  const [conceptWeightsByTemplate, setConceptWeightsByTemplate] = useState<Record<string, Record<string, number>>>({});
   const [conceptMultiShotShare, setConceptMultiShotShare] = useState<number | ''>('');
+  const [conceptMultiShotShareByTemplate, setConceptMultiShotShareByTemplate] = useState<Record<string, number | null>>({});
+  const [selectedConceptTemplateId, setSelectedConceptTemplateId] = useState('tshirt-concepts');
   const [modeJobStats, setModeJobStats] = useState<
     Record<string, { approved: number; rejected: number; total: number }>
   >({});
@@ -110,7 +113,9 @@ function AdminContent({
           if (s.conceptWeights) {
             setConceptWeights(s.conceptWeights);
           }
+          setConceptWeightsByTemplate(s.conceptWeightsByTemplate ?? {});
           setConceptMultiShotShare(s.conceptMultiShotShare ?? '');
+          setConceptMultiShotShareByTemplate(s.conceptMultiShotShareByTemplate ?? {});
         } else {
           setErrorMsg(settingsRes.error.message);
         }
@@ -319,10 +324,22 @@ function AdminContent({
     }
   };
 
-  const conceptTemplate = templates.find((t) => isConceptTemplateId(t.id));
+  const conceptTemplate = templates.find((t) => t.id === selectedConceptTemplateId);
   const conceptModes = conceptTemplate?.conceptModes ?? [];
   const selectedTemplateId = selectedTemplateKey.split('@@')[0] ?? '';
   const isConceptTemplate = isConceptTemplateId(activeTemplate?.id ?? selectedTemplateId);
+  const weightsFor = (templateId: string): Record<string, number> =>
+    templateId === CONCEPT_TEMPLATE_ID ? conceptWeights : conceptWeightsByTemplate[templateId] ?? {};
+  const updateWeightsFor = (templateId: string, updater: (current: Record<string, number>) => Record<string, number>) => {
+    if (templateId === CONCEPT_TEMPLATE_ID) setConceptWeights((current) => updater(current));
+    else setConceptWeightsByTemplate((current) => ({ ...current, [templateId]: updater(current[templateId] ?? {}) }));
+  };
+  const shareFor = (templateId: string): number | '' =>
+    templateId === CONCEPT_TEMPLATE_ID ? conceptMultiShotShare : conceptMultiShotShareByTemplate[templateId] ?? '';
+  const updateShareFor = (templateId: string, value: number | '') => {
+    if (templateId === CONCEPT_TEMPLATE_ID) setConceptMultiShotShare(value);
+    else setConceptMultiShotShareByTemplate((current) => ({ ...current, [templateId]: value === '' ? null : value }));
+  };
 
   const handleSaveConceptWeights = async () => {
     setErrorMsg(null);
@@ -330,10 +347,13 @@ function AdminContent({
       const api = getApi();
       const weightsToSave: Record<string, number> = {};
       for (const m of conceptModes) {
-        const val = conceptWeights[m.id] ?? m.weight ?? m.defaultWeight;
+        const currentWeights = weightsFor(selectedConceptTemplateId);
+        const val = currentWeights[m.id] ?? m.weight ?? m.defaultWeight;
         weightsToSave[m.id] = Math.max(0, Math.min(1000, Number(val) || 0));
       }
-      const res = await api.admin.updateSettings({ conceptWeights: weightsToSave });
+      const res = selectedConceptTemplateId === CONCEPT_TEMPLATE_ID
+        ? await api.admin.updateSettings({ conceptWeights: weightsToSave })
+        : await api.admin.updateSettings({ conceptWeightsByTemplate: { ...conceptWeightsByTemplate, [selectedConceptTemplateId]: weightsToSave } });
       if (res.ok) {
         showToast(en.admin.conceptModes.savedSuccess, 'success');
         const tplsRes = await api.prompts.listTemplates();
@@ -350,14 +370,21 @@ function AdminContent({
     setErrorMsg(null);
     try {
       const api = getApi();
-      const res = await api.admin.updateSettings({ conceptWeights: null });
+      const res = selectedConceptTemplateId === CONCEPT_TEMPLATE_ID
+        ? await api.admin.updateSettings({ conceptWeights: null })
+        : await api.admin.updateSettings({ conceptWeightsByTemplate: Object.fromEntries(Object.entries(conceptWeightsByTemplate).filter(([id]) => id !== selectedConceptTemplateId)) });
       if (res.ok) {
         showToast(en.admin.conceptModes.resetSuccess, 'info');
         const resetMap: Record<string, number> = {};
         for (const m of conceptModes) {
           resetMap[m.id] = m.defaultWeight;
         }
-        setConceptWeights(resetMap);
+        if (selectedConceptTemplateId === CONCEPT_TEMPLATE_ID) setConceptWeights(resetMap);
+        else {
+          const next = { ...conceptWeightsByTemplate };
+          delete next[selectedConceptTemplateId];
+          setConceptWeightsByTemplate(next);
+        }
         const tplsRes = await api.prompts.listTemplates();
         if (tplsRes.ok) setTemplates(tplsRes.data);
       } else {
@@ -370,7 +397,11 @@ function AdminContent({
 
   const handleSaveConceptShare = async () => {
     try {
-      const res = await getApi().admin.updateSettings({ conceptMultiShotShare: conceptMultiShotShare === '' ? null : conceptMultiShotShare });
+      const share = shareFor(selectedConceptTemplateId);
+      const shareValue = share === '' ? null : share;
+      const res = selectedConceptTemplateId === CONCEPT_TEMPLATE_ID
+        ? await getApi().admin.updateSettings({ conceptMultiShotShare: shareValue })
+        : await getApi().admin.updateSettings({ conceptMultiShotShareByTemplate: { ...conceptMultiShotShareByTemplate, [selectedConceptTemplateId]: shareValue } });
       if (res.ok) { showToast(en.admin.conceptModes.shareSavedSuccess, 'success'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); }
       else setErrorMsg(res.error.message);
     } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); }
@@ -713,7 +744,7 @@ function AdminContent({
 
             {isConceptTemplate && (
               <p className="info-text" style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                {en.admin.promptMaster.conceptLibraryNotice}
+                {en.admin.promptMaster.conceptLibraryNotice.replace('{dir}', getConceptTemplateDef(activeTemplate?.id ?? selectedTemplateId)?.dir ?? 'tshirt')}
               </p>
             )}
 
@@ -809,12 +840,23 @@ function AdminContent({
               <p className="info-text" style={{ marginBottom: '1rem', color: 'var(--text-muted)' }}>
                 {en.admin.conceptModes.subtitle}
               </p>
+              <label htmlFor="concept-template-select">Concept library</label>
+              <select id="concept-template-select" data-testid="concept-template-select" value={selectedConceptTemplateId} onChange={(e) => {
+                const id = e.target.value;
+                setSelectedConceptTemplateId(id);
+              }}>
+                {templates.filter((t) => isConceptTemplateId(t.id)).map((template) => <option key={template.id} value={template.id}>{template.title}</option>)}
+              </select>
+              {conceptTemplate?.conceptShotMix?.requiredClips ? (
+                <p className="info-text">All new apparel videos use exactly three shots.</p>
+              ) : <>
               <label htmlFor="concept-multishot-share">{en.admin.conceptModes.multiShotShare}</label>
               {conceptTemplate?.conceptShotMix?.montage && <div className="info-text">{en.admin.conceptModes.multiShotShareMontageHint}</div>}
-              <input id="concept-multishot-share" type="number" min={0} max={100} placeholder={String(conceptTemplate?.conceptShotMix?.defaultShare ?? 0)} value={conceptMultiShotShare} onChange={(e) => setConceptMultiShotShare(e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))} style={{ width: '100px', margin: '0.4rem' }} />
+              <input id="concept-multishot-share" type="number" min={0} max={100} placeholder={String(conceptTemplate?.conceptShotMix?.defaultShare ?? 0)} value={shareFor(selectedConceptTemplateId)} onChange={(e) => updateShareFor(selectedConceptTemplateId, e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value))))} style={{ width: '100px', margin: '0.4rem' }} />
               <button type="button" className="btn-secondary" onClick={handleSaveConceptShare}>{en.admin.conceptModes.saveShare}</button>
-              <button type="button" className="btn-secondary" onClick={async () => { try { const res = await getApi().admin.updateSettings({ conceptMultiShotShare: null }); if (res.ok) { setConceptMultiShotShare(''); showToast(en.admin.conceptModes.shareResetSuccess, 'info'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); } else setErrorMsg(res.error.message); } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); } }}>{en.admin.conceptModes.resetShare}</button>
+              <button type="button" className="btn-secondary" onClick={async () => { try { const res = selectedConceptTemplateId === CONCEPT_TEMPLATE_ID ? await getApi().admin.updateSettings({ conceptMultiShotShare: null }) : await getApi().admin.updateSettings({ conceptMultiShotShareByTemplate: Object.fromEntries(Object.entries(conceptMultiShotShareByTemplate).filter(([id]) => id !== selectedConceptTemplateId)) }); if (res.ok) { updateShareFor(selectedConceptTemplateId, ''); showToast(en.admin.conceptModes.shareResetSuccess, 'info'); const t = await getApi().prompts.listTemplates(); if (t.ok) setTemplates(t.data); } else setErrorMsg(res.error.message); } catch (err) { setErrorMsg(err instanceof Error ? err.message : en.errors.generic); } }}>{en.admin.conceptModes.resetShare}</button>
 
+              </>}
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
@@ -829,7 +871,8 @@ function AdminContent({
                 <tbody>
                   {conceptModes.map((mode) => {
                     const stats = modeJobStats[mode.id] ?? { approved: 0, rejected: 0, total: 0 };
-                    const currentWeight = conceptWeights[mode.id] ?? mode.weight ?? mode.defaultWeight;
+                    const currentWeights = weightsFor(selectedConceptTemplateId);
+                    const currentWeight = currentWeights[mode.id] ?? mode.weight ?? mode.defaultWeight;
                     return (
                       <tr key={mode.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                         <td style={{ padding: '0.5rem', fontWeight: 500 }}>{mode.label}</td>
@@ -844,7 +887,7 @@ function AdminContent({
                             value={currentWeight}
                             onChange={(e) => {
                               const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
-                              setConceptWeights((prev) => ({
+                              updateWeightsFor(selectedConceptTemplateId, (prev) => ({
                                 ...prev,
                                 [mode.id]: isNaN(val) ? 0 : Math.max(0, Math.min(1000, val)),
                               }));

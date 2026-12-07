@@ -31,8 +31,10 @@ import type {
 } from '@shared/ipc';
 import { DEFAULT_CATEGORIES } from '@shared/domain';
 import { JOB_STATE_LABELS } from '@shared/job-state';
+import { canUseSavedClips, jobStateLabel, savedMontageResult } from '@shared/partial-montage';
 import {
   CONCEPT_TEMPLATE_ID,
+  GIFTWRAP_CONCEPT_TEMPLATE_ID,
   type ConceptDescription,
   type ConceptModeSummary,
   type ConceptView,
@@ -53,6 +55,19 @@ export const FAKE_CONCEPT_MODES: ConceptModeSummary[] = [
 
 // Default initial templates
 const INITIAL_TEMPLATES: PromptTemplate[] = [
+  {
+    id: GIFTWRAP_CONCEPT_TEMPLATE_ID,
+    version: '1.0.0',
+    title: 'Wrapping Paper Concept Composer',
+    isPlaceholder: true,
+    source: 'builtin',
+    isDefault: true,
+    createdAt: '2026-11-26T00:00:00.000Z',
+    note: 'PLACEHOLDER - Dynamic composition from giftwrap concept library',
+    body: 'A dynamic wrapping paper concept video for {{sku}}.',
+    conceptModes: FAKE_CONCEPT_MODES,
+    conceptShotMix: { defaultShare: 70, share: 70, montage: false },
+  },
   {
     id: CONCEPT_TEMPLATE_ID,
     version: '1.0.0',
@@ -113,6 +128,7 @@ Original design and graphics are preserved accurately.`,
 ];
 
 export function computeJobNextActions(job: Job, canCancel = true): JobNextAction[] {
+  if (canUseSavedClips(job)) return ['use_saved_clips', 'regenerate'];
   switch (job.state) {
     case 'QUEUED':
     case 'SUBMITTING':
@@ -568,7 +584,7 @@ export class FakeApiStore {
               createdAt: t.createdAt,
               note: t.note,
             };
-            if (t.id === CONCEPT_TEMPLATE_ID) {
+            if (t.id === CONCEPT_TEMPLATE_ID || t.id === GIFTWRAP_CONCEPT_TEMPLATE_ID) {
               const weights = this.settings.conceptWeights;
               summary.conceptModes = FAKE_CONCEPT_MODES.map((m) => ({
                 ...m,
@@ -807,6 +823,7 @@ export class FakeApiStore {
             segment: 0,
             segmentAPath: null,
             segmentClips: [],
+            failedMontageClips: [],
             submitIntentAt: null,
             acceptedAt: null,
             completedAt: null,
@@ -943,6 +960,10 @@ export class FakeApiStore {
             outputMissingRecovery: false,
             retryNotBefore: null,
             regeneratedFromJobId: existing.job.id,
+            partialMontageResult: null,
+            segment: 0,
+            segmentAPath: null,
+            segmentClips: [],
             creativePlan: existing.job.creativePlan ?? null,
             reviewStatus: 'pending',
             errorCode: null,
@@ -1008,6 +1029,22 @@ export class FakeApiStore {
           }
         },
 
+        useSavedClips: async (input: z.infer<typeof JobIdInput>) => {
+          const view = this.jobs.get(input.jobId);
+          if (!view) return { ok: false, error: { code: 'NOT_FOUND', message: 'Job not found' } };
+          if (view.job.partialMontageResult && view.job.state === 'DOWNLOAD_FAILED') return this.getApi().jobs.retryDownload(input);
+          if (view.job.partialMontageResult && ['DOWNLOADING', 'SUCCEEDED'].includes(view.job.state)) return { ok: true, data: view };
+          if (!canUseSavedClips(view.job)) return { ok: false, error: { code: 'INVALID_STATE', message: 'No saved shots are available.' } };
+          const job: Job = { ...view.job, state: 'DOWNLOADING', partialMontageResult: savedMontageResult(view.job), errorCode: null, safeErrorMessage: null };
+          const updated = { ...view, job, stateLabel: jobStateLabel(job), nextActions: [] };
+          this.notifyUpdated(updated);
+          setTimeout(() => {
+            const completed: Job = { ...job, state: 'SUCCEEDED', completedAt: new Date().toISOString() };
+            this.notifyUpdated({ ...updated, job: completed, stateLabel: jobStateLabel(completed), nextActions: ['regenerate'], videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4' });
+          }, 1000);
+          return { ok: true, data: updated };
+        },
+
         retryDownload: async (input: z.infer<typeof JobIdInput>) => {
           const view = this.jobs.get(input.jobId);
           if (!view) {
@@ -1021,7 +1058,7 @@ export class FakeApiStore {
           const updatedView: JobView = {
             ...view,
             job: dlJob,
-            stateLabel: JOB_STATE_LABELS.DOWNLOADING,
+            stateLabel: jobStateLabel(dlJob),
             progress: 0.5,
             nextActions: computeJobNextActions(dlJob),
           };
@@ -1035,7 +1072,7 @@ export class FakeApiStore {
             this.notifyUpdated({
               ...updatedView,
               job: succJob,
-              stateLabel: JOB_STATE_LABELS.SUCCEEDED,
+              stateLabel: jobStateLabel(succJob),
               progress: 1.0,
               videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
               nextActions: computeJobNextActions(succJob),

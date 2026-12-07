@@ -3,8 +3,8 @@ garment in the supplied reference photo: it is not redrawn, redesigned, extended
 right. Any person in frame is a model engaged for this shoot and portrays no one in particular.
 
 The reference image is the product itself. Match the garment exactly as shown: its type, sleeve length, neckline, cut,
-fit and colour. A long-sleeve garment stays long-sleeved in every shot, and its sleeves are never shortened, pushed up
-or cropped out of frame to look shorter.
+fit and colour. Determine the garment type, sleeve length, shape and proportions solely from the supplied reference
+image. Preserve these exact visible features in every frame. Do not lengthen, shorten, roll up or replace the sleeves.
 
 Produce the video. If any detail of the brief cannot be filmed, record the product as supplied in the reference photo
 instead of replying with text.

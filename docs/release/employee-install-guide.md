@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.5.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.7.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,29 +28,31 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.5 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.7 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.5 sửa ba thứ so với 0.2.3:
+Bản 0.2.7 thay đổi so với 0.2.6:
 
-- **Không xếp hàng được video thứ hai.** Trong lúc một video đang chạy, nút **Generate video** bị mờ và màn
-  hình báo *"Provider is not ready"*, nên mỗi lần chỉ làm được một video. App không hỏng: hàng đợi vẫn chạy
-  đúng, chỉ là màn hình không cho bạn đặt thêm. Bản này cho upload ảnh tiếp theo và bấm **Generate video**
-  ngay khi đang có video chạy — video mới vào tab **Queue** và tự chạy sau.
-- **Mỗi người phải dùng tài khoản muse.ai của riêng mình.** Dùng chung một tài khoản cho nhiều máy đã làm
-  muse.ai tạm khoá tài khoản đó. Bản này thêm nút **Switch Muse account** ở góc trên bên phải để bạn tự
-  chuyển sang tài khoản của mình — xem mục 6. **Nếu máy bạn đang đăng nhập tài khoản dùng chung, hãy đổi
-  ngay sau khi cài.**
-- **Lỗi app không mở được.** Một số máy hiện bảng *"Muse4AI could not start — Error while decrypting the
-  ciphertext provided to safeStorage.decryptString"* rồi tắt luôn, không vào được nữa. Lỗi này xảy ra khi
-  dữ liệu Muse4AI được chép từ máy khác sang. Bản này mở được bình thường; app chỉ hỏi bạn đăng nhập Muse
-  lại một lần.
+- **Thêm loại sản phẩm giấy gói quà.** Trên màn hình tạo video có hai nút: **T-shirt** và **Wrapping paper**.
+  Chọn đúng loại trước khi bấm tạo. Mặc định là T-shirt, và video áo T-shirt vẫn làm y như trước.
+- **Video giấy gói quà** là một cô gái trẻ ngồi bên bàn, giới thiệu những hộp quà đã gói bằng giấy trong ảnh
+  mockup: nói chuyện với camera, chỉ vào hình in, nhấc hộp lên khoe, đưa lại gần camera. Ảnh mockup cần cho thấy
+  rõ hộp quà đã gói. Vài giây đầu của mỗi cảnh có thể giống ảnh mockup; app tự cắt bỏ phần đó khi ghép video.
+
+Bản 0.2.6 (nếu bạn còn ở 0.2.5): mỗi cảnh Muse không ra video chỉ được thử lại tối đa **2 lần** rồi bỏ qua, app
+vẫn xuất video từ các cảnh làm được (tab **Queue** ghi *Completed · 1/3 shots* hoặc *2/3 shots*); prompt áo gọn
+hơn và ba cảnh đa dạng hơn. Áo có ảnh người nổi tiếng hoặc cầu thủ vẫn hay bị Muse từ chối nhiều cảnh; đó là phía
+Muse, không phải lỗi app.
+
+Nếu máy bạn còn ở 0.2.3 hoặc cũ hơn, bản này cũng có luôn các sửa lỗi của 0.2.5: đặt được video thứ hai khi
+video đầu đang chạy, nút **Switch Muse account** (mục 6), và sửa lỗi app không mở được với thông báo
+*"Muse4AI could not start"*.
 
 Nếu bạn còn dòng nào báo *Download failed* trong tab **Queue** từ các bản cũ, vẫn bấm **Retry Download** được —
 app ghép lại từ các clip đã có và **không dùng thêm lượt Muse nào**.
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.5.exe`.
+1. Mở file `POD Video Studio Setup 0.2.7.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
@@ -69,12 +71,13 @@ thiết lập Muse4AI cũ của bạn không bị mất.
 
 ## 4. Tạo video
 
-1. Kéo ảnh mockup áo vào vùng upload.
-2. **Mã SKU đã được điền sẵn** dạng `20261130-001` và không sửa được. Mỗi video một mã, mã tự tăng.
+1. Chọn loại sản phẩm: **T-shirt** hoặc **Wrapping paper**.
+2. Kéo ảnh mockup (áo, hoặc hộp quà đã gói) vào vùng upload.
+3. **Mã SKU đã được điền sẵn** dạng `20261130-001` và không sửa được. Mỗi video một mã, mã tự tăng.
    **Lưu ý: mã này do app tự sinh theo ngày, không phải mã sản phẩm trên sàn.** Nếu bạn cần đối chiếu, hãy tự ghi
    lại mã nào ứng với sản phẩm nào.
-3. Điền **Product name** nếu muốn.
-4. Bấm **Generate video**.
+4. Điền **Product name** nếu muốn.
+5. Bấm **Generate video**.
 
 Thời gian và lượt dùng:
 

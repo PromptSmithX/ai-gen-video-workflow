@@ -46,6 +46,18 @@ describe('montage planner', () => {
       }
     }
   });
+
+  it('required three-shot policy ignores the old share and excludes two/four-shot recipes without falling back to one shot', () => {
+    const modes = ['flat-lay', 'detail-tour', 'try-on', 'hanger'];
+    const lib = setup({ recipes: [2, 3, 4].map((count) => ({ id: `count-${count}`, label: `${count} shots`, weight: 1, clips: Array.from({ length: count }, () => ({ modes })) })) });
+    for (let seed = 0; seed < 100; seed++) {
+      const plan = planConcept(lib, input(seed, { multiShotShare: 0, requiredClipCount: 3 }));
+      expect('error' in plan).toBe(false);
+      if (!('error' in plan)) expect(plan.montage?.clips).toHaveLength(3);
+    }
+    lib.manifest.montage!.recipes = lib.manifest.montage!.recipes.filter((recipe) => recipe.clips.length !== 3);
+    expect(planConcept(lib, input(1, { requiredClipCount: 3 }))).toHaveProperty('error');
+  });
   it('the montage rate over 5,000 seeds is the share ±3 % at 30 and 70', () => {
     for (const share of [30, 70]) {
       const lib = setup();

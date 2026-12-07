@@ -111,6 +111,9 @@ export function Queue({ highlightJobId }: QueueProps): React.JSX.Element {
       if (action === 'retry_download') {
         const res = await api.jobs.retryDownload({ jobId });
         if (!res.ok) setErrorMsg(res.error.message);
+      } else if (action === 'use_saved_clips') {
+        const res = await api.jobs.useSavedClips({ jobId });
+        if (!res.ok) setErrorMsg(res.error.message);
       } else if (action === 'cancel') {
         const res = await api.jobs.cancel({ jobId });
         if (!res.ok) setErrorMsg(res.error.message);
@@ -307,9 +310,24 @@ export function Queue({ highlightJobId }: QueueProps): React.JSX.Element {
                           {job.segment >= 1 ? en.queue.twoClip.clipB : en.queue.twoClip.clipA}
                         </div>
                       )}
-                      {job.creativePlan?.montage && isActive && !isRecovering && (
+                      {job.creativePlan?.montage && isActive && !isRecovering && !job.partialMontageResult && (
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {en.queue.montage.clip.replace('{current}', String(job.segment + 1)).replace('{total}', String(job.creativePlan.montage.clips.length))}
+                        </div>
+                      )}
+                      {job.state === 'SUCCEEDED' && job.partialMontageResult && (
+                        <div className="info-text" style={{ fontSize: '0.75rem', marginTop: 2 }}>
+                          {en.queue.montage.savedNote
+                            .replace('{failed}', job.failedMontageClips?.length ? job.failedMontageClips.map((clip) => clip.index + 1).join(', ') : String(job.partialMontageResult.failedClipIndex + 1))
+                            .replace('{attempts}', String(job.attempt))
+                            .replace('{used}', String(job.partialMontageResult.includedClipIndices.length))
+                            .replace('{total}', String(job.creativePlan?.montage?.clips.length ?? 0))}
+                          {job.partialMontageResult.includedClipIndices.length <= 2 && ` ${en.queue.montage.introRemoved}`}
+                        </div>
+                      )}
+                      {isActive && !job.partialMontageResult && Boolean(job.failedMontageClips?.length) && (
+                        <div className="info-text" style={{ fontSize: '0.75rem', marginTop: 2 }}>
+                          {en.queue.montage.skippedNote.replace('{shots}', job.failedMontageClips!.map((clip) => clip.index + 1).join(', '))}
                         </div>
                       )}
                       {item.concept && (

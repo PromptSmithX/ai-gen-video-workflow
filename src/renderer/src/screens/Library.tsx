@@ -133,6 +133,20 @@ export function Library(): React.JSX.Element {
     }
   };
 
+  const handleUseSavedClips = async (jobId: string) => {
+    if (pendingJobIds.has(jobId)) return;
+    setJobPending(jobId, true);
+    try {
+      const res = await getApi().jobs.useSavedClips({ jobId });
+      if (res.ok) setJobs((prev) => prev.map((item) => item.job.id === jobId ? res.data : item));
+      else setErrorMsg(res.error.message);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : en.errors.generic);
+    } finally {
+      setJobPending(jobId, false);
+    }
+  };
+
   const handleSetReview = async (jobId: string, status: ReviewStatus) => {
     setJobPending(jobId, true);
     try {
@@ -416,8 +430,28 @@ export function Library(): React.JSX.Element {
                     </div>
                   </div>
 
+                  {job.partialMontageResult && (
+                    <div className="info-text">
+                      <strong>{item.stateLabel}</strong>
+                      {job.state === 'SUCCEEDED' && (
+                        <div>{en.queue.montage.savedNote
+                          .replace('{failed}', job.failedMontageClips?.length ? job.failedMontageClips.map((clip) => clip.index + 1).join(', ') : String(job.partialMontageResult.failedClipIndex + 1))
+                          .replace('{attempts}', String(job.attempt))
+                          .replace('{used}', String(job.partialMontageResult.includedClipIndices.length))
+                          .replace('{total}', String(job.creativePlan?.montage?.clips.length ?? 0))}
+                          {job.partialMontageResult.includedClipIndices.length <= 2 && ` ${en.queue.montage.introRemoved}`}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Actions Bar */}
                   <div className="library-actions">
+                    {item.nextActions.includes('use_saved_clips') && (
+                      <button type="button" className="btn-secondary btn-sm" disabled={isPending} onClick={() => handleUseSavedClips(job.id)}>
+                        {en.queue.actions.use_saved_clips}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn-secondary btn-sm"

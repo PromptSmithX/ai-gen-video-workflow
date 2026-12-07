@@ -1,4 +1,5 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import { z } from 'zod';
 import { CreativePlanSchema, type CreativePlan } from '@shared/concepts';
 import type { Job, SegmentClip } from '@shared/domain';
 import { PodError, type ErrorCode } from '@shared/errors';
@@ -38,13 +39,48 @@ interface JobRow {
   segment: number | null;
   segment_a_path: string | null;
   segment_clips_json: string | null;
+  partial_montage_result_json: string | null;
+  failed_montage_clips_json: string | null;
   creative_mode: string | null;
   creative_plan_json: string | null;
   created_at: string;
   updated_at: string;
 }
 
+const partialMontageResultSchema = z.object({
+  includedClipIndices: z.array(z.number().int().min(0).max(3)).min(1).max(3)
+    .refine((indices) => indices.every((index, offset) => offset === 0 || index > indices[offset - 1]!)),
+  failedClipIndex: z.number().int().min(0).max(3),
+  reason: z.literal('OUTPUT_MISSING'),
+  targetDurationSeconds: z.number().positive().max(10),
+  outputDurationSeconds: z.number().positive().optional(),
+  windows: z.array(z.object({ fromSec: z.number().min(0), toSec: z.number().positive() })).optional(),
+});
+
+const failedMontageClipsSchema = z.array(z.object({
+  index: z.number().int().min(0).max(3),
+  attempts: z.number().int().positive(),
+  reason: z.literal('OUTPUT_MISSING'),
+  providerJobId: z.string().nullable(),
+}));
+
+function parsePartialMontageResult(json: string | null): Job['partialMontageResult'] {
+  if (!json) return null;
+  try {
+    const parsed = partialMontageResultSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 function mapRow(row: JobRow): Job {
+  let failedMontageClips: Job['failedMontageClips'] = [];
+  try {
+    failedMontageClips = failedMontageClipsSchema.parse(JSON.parse(row.failed_montage_clips_json ?? '[]'));
+  } catch {
+    // Older rows have no skipped shots.
+  }
   let creativePlan: CreativePlan | null = null;
   if (row.creative_plan_json) {
     try {
@@ -62,14 +98,12 @@ function mapRow(row: JobRow): Job {
   try {
     const raw = row.segment_clips_json ? JSON.parse(row.segment_clips_json) : [];
     if (Array.isArray(raw)) {
-      segmentClips = raw.filter((x): x is SegmentClip =>
-        Boolean(
+      segmentClips = raw.map((x): SegmentClip | null =>
           x &&
             typeof x.path === 'string' &&
             typeof x.sha256 === 'string' &&
             (typeof x.providerJobId === 'string' || x.providerJobId === null) &&
-            (typeof x.providerAssetId === 'string' || x.providerAssetId === null),
-        ),
+            (typeof x.providerAssetId === 'string' || x.providerAssetId === null) ? x : null,
       );
     }
   } catch {
@@ -106,6 +140,8 @@ function mapRow(row: JobRow): Job {
     segment: row.segment ?? 0,
     segmentAPath: row.segment_a_path ?? null,
     segmentClips,
+    failedMontageClips,
+    partialMontageResult: parsePartialMontageResult(row.partial_montage_result_json),
     creativePlan,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -113,6 +149,14 @@ function mapRow(row: JobRow): Job {
 }
 
 function applySegmentPatch(patch: JobPatch, setClauses: string[], params: unknown[]): void {
+  if ('failedMontageClips' in patch) {
+    setClauses.push('failed_montage_clips_json = ?');
+    params.push(JSON.stringify(patch.failedMontageClips ?? []));
+  }
+  if ('partialMontageResult' in patch) {
+    setClauses.push('partial_montage_result_json = ?');
+    params.push(patch.partialMontageResult ? JSON.stringify(patch.partialMontageResult) : null);
+  }
   if (patch.outputMissingRecovery !== undefined) {
     setClauses.push('output_missing_recovery = ?');
     params.push(patch.outputMissingRecovery ? 1 : 0);

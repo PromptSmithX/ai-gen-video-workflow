@@ -37,6 +37,14 @@ describe('concepts/library loader', () => {
     }
   });
 
+  it('loadConceptLibrary accepts the giftwrap placeholder only when giftwrap-concepts is expected', () => {
+    const giftwrapDir = path.resolve(__dirname, '../../../../prompts/concepts/giftwrap');
+    const accepted = loadConceptLibrary(giftwrapDir, 'giftwrap-concepts');
+    const rejected = loadConceptLibrary(giftwrapDir, 'tshirt-concepts');
+    expect('library' in accepted && accepted.library.manifest.id).toBe('giftwrap-concepts');
+    expect(rejected).toEqual({ warning: 'Concept library could not be loaded' });
+  });
+
   it('fails with fixed warning on a broken manifest', () => {
     const dir = copyPlaceholderLib();
     const manifestPath = path.join(dir, 'library.json');

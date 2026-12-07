@@ -4,6 +4,14 @@ The T-shirt category no longer sends one fixed prompt. The **concept template** 
 **concept library**: it picks ONE presentation mode, then only options that mode allows, and assembles the text in a
 fixed block order. Contract: `src/shared/concepts.ts`. Engine: `src/main/prompts/concepts/`.
 
+## 0. Several concept libraries
+
+The engine uses the shared registry in `src/shared/concepts.ts` to map each concept category to its own template and
+library directory. A library is loaded from `prompts/company/concepts/<dir>/` when a company manifest exists, otherwise
+from `prompts/concepts/<dir>/`; a broken company library is reported and does not fall back to the placeholder. The
+legacy `conceptWeights` and `conceptMultiShotShare` settings remain the T-shirt values, while other template values use
+the corresponding `*ByTemplate` records. Anti-repeat history is requested separately for each template id.
+
 ## 1. Where libraries live
 
 | Library | Path | Tracked | Loaded when |
@@ -83,6 +91,17 @@ OPENING → core (A, apparel notes at {{category_rules}}) → RULES (B) → sect
 → negatives + AVOID (H) → output (I)
 ```
 
+Lean layout, used when the library declares the optional `blocks.craft`:
+
+```
+rights → rightsDetail (if declared) → core (A) → OPENING → RULES (B) → mood (C) → cast (D) → environment (E)
+→ script (F+G) → craft → negatives + AVOID (H, the mode's avoid lines continue the shared list) → output (I)
+```
+
+The product and print requirements come before anything the mode asks to film, and the hand/fabric/look
+requirements come after the script. In this layout the 8 quality rules are carried by core + craft + negatives +
+output together (checked by the company structural test). A library without `blocks.craft` keeps the original order.
+
 Preset mode (`held-review`): preset template body verbatim → variation file → cast text → scene text → apparel notes.
 
 The result goes through the normal renderer (sanitize, length ≤ 32,000, 8 quality rules).
@@ -122,6 +141,15 @@ return an error, so Generate stays disabled and `createJob` refuses the job.
 
 ## 8. Changing the library
 
+Company library `v13` and placeholder library `placeholder-v3` determine the reviewed garment's type, sleeve length,
+shape and proportions solely from the supplied reference image. Shared instructions preserve those visible features
+without assuming short or long sleeves, including in every montage clip. A reviewer's own plain top is a separate
+garment and does not define the product. No SKU/category-based sleeve inference or additional classifier is used.
+
+Existing jobs retain their saved prompt snapshots, including on Regenerate. To use the updated instructions for an
+existing SKU, create a new job from a refreshed preview. Prompt checks verify the instructions and rendering; visual
+validation requires comparing generated videos against both short-sleeve and long-sleeve reference images.
+
 - Edit text in the `.md` files or `options[].text`, then bump `version`. Old jobs keep their prompt snapshot.
 - New option: add it to `options.<kind>` and to the modes that allow it.
 - New script: add the `.md` file and an entry in the mode's `scripts`.
@@ -147,6 +175,36 @@ is rendered independently and joined with `===== CLIP n/N =====` markers. Jobs s
 using request-id suffixes `.b`, `.c`, and `.d`, save completed segments under `sku/segments`, and stitch the configured
 windows with hard cuts. A retry keeps the current segment, while restart recovery resumes from the stored segment and
 regenerate clears saved segments before submitting the same plan again.
+
+### Exporting saved shots after generation fails
+
+The desktop application requires exactly three shots for new apparel concept videos, irrespective of the saved
+multi-shot percentage. A supplied one-shot/two-shot/four-shot preview is rejected and must be refreshed. Legacy
+stored jobs and calendar templates keep their original plans.
+
+Each shot has one initial attempt plus four retries (five total submissions) for a confirmed `OUTPUT_MISSING`
+result. At exhaustion, record the failed shot and move to the next planned shot with a fresh retry budget, even
+when no shot has succeeded yet. Only after every planned shot has been attempted does the job export its saved
+shots, or fail if none succeeded. With two saved shots,
+each contributes five seconds, excluding the first two seconds of each source; the five-second window is centered
+on the planned window and clamped to the usable footage. With one saved shot, export from second two to its end
+(about eight seconds for a ten-second source). Playback speed is unchanged. Complete montages keep their original
+windows. Three or more saved shots also keep their original windows.
+
+`Job.partialMontageResult` is persisted in migration 7 with original zero-based clip indices, failed shot, reason,
+target duration and, after processing, actual windows and output duration. A reserved export uses `DOWNLOADING`
+and resumes locally on restart. `Retry Download` on a partial export retries local processing without downloading
+or generating again. Source files are checked against their saved hashes before processing.
+
+Migration 8 persists `failedMontageClips` with each exhausted shot's index, attempt count and last provider job ID.
+Saved clip arrays retain null slots, so a success at shot 3 remains shot 3 when shots 1 or 2 failed. Restart recovery
+preserves both these slots and the independent retry history; it never restarts an exhausted earlier shot.
+
+Queue and Library show `Completed · n/N shots` for a successful partial export. Old `FAILED_PROVIDER` jobs with
+`OUTPUT_MISSING` and saved montage clips expose `jobs.useSavedClips({jobId})` through `jobs:useSavedClips` and the
+`use_saved_clips` action. The operation is idempotent while processing and after success. Migration does not
+automatically reopen old failures. A job with no completed shots remains failed; network errors and ambiguous
+generation results never trigger automatic partial export.
 
 ## Rights block, and how little room is left (2026-11-30)
 

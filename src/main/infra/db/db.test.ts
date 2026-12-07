@@ -54,6 +54,42 @@ describe('Database and Repositories', () => {
     reopened.close();
   });
 
+  it('migrates v6 jobs without reopening failures and persists a reserved partial export and its result', () => {
+    const dbPath = path.join(tmpDir, 'v6-partial.db');
+    const raw = new DatabaseSync(dbPath);
+    raw.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)');
+    for (const migration of MIGRATIONS.slice(0, 6)) {
+      migration.up(raw);
+      raw.prepare('INSERT INTO schema_migrations VALUES (?,?,?)').run(migration.version, migration.name, '2026-12-02');
+    }
+    raw.exec(`
+      INSERT INTO products VALUES ('p','PARTIAL','t-shirt',NULL,'2026-12-02','2026-12-02');
+      INSERT INTO jobs (id,product_id,sku_snapshot,employee_id,provider,source_asset_id,
+        prompt_template_id,prompt_template_version,prompt_sha256,prompt_overridden,state,idempotency_key,
+        attempt,review_status,error_code,created_at,updated_at)
+      VALUES ('j','p','PARTIAL','emp','muse','source','tshirt-concepts','v12','frozen-hash',0,
+        'FAILED_PROVIDER','key',4,'pending','OUTPUT_MISSING','2026-12-02','2026-12-02');
+    `);
+    raw.close();
+    const upgraded = openDatabase(dbPath);
+    expect(upgraded.jobs.getById('j')).toMatchObject({ state: 'FAILED_PROVIDER', partialMontageResult: null, attempt: 4, promptSha256: 'frozen-hash' });
+    const result = { includedClipIndices: [0, 1], failedClipIndex: 2, reason: 'OUTPUT_MISSING' as const, targetDurationSeconds: 10 };
+    upgraded.jobs.transition('j', 'DOWNLOADING', { partialMontageResult: result });
+    upgraded.close();
+    const reopened = openDatabase(dbPath);
+    expect(reopened.jobs.getById('j')).toMatchObject({ state: 'DOWNLOADING', partialMontageResult: result, promptSha256: 'frozen-hash' });
+    reopened.jobs.update('j', { partialMontageResult: { ...result, outputDurationSeconds: 10, windows: [{ fromSec: 2, toSec: 7 }, { fromSec: 5, toSec: 10 }] } });
+    expect(reopened.jobs.getById('j')?.partialMontageResult?.windows).toHaveLength(2);
+    const saved = { path: 'PARTIAL/segments/shot-2.mp4', providerJobId: 'p2', providerAssetId: 'a2', sha256: 'hash-2' };
+    const failed = { index: 0, attempts: 5, reason: 'OUTPUT_MISSING' as const, providerJobId: 'failed-1' };
+    reopened.jobs.update('j', { segmentClips: [null, saved, null], failedMontageClips: [failed] });
+    reopened.close();
+    const restored = openDatabase(dbPath);
+    expect(restored.jobs.getById('j')?.segmentClips).toEqual([null, saved, null]);
+    expect(restored.jobs.getById('j')?.failedMontageClips).toEqual([failed]);
+    restored.close();
+  });
+
   describe('Migrations', () => {
     it('applies migrations to fresh db, records version, and is idempotent on re-open', () => {
       const dbPath = path.join(tmpDir, 'test.db');
@@ -65,7 +101,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows).toHaveLength(6);
+      expect(rows).toHaveLength(MIGRATIONS.length);
       expect(rows[0]?.version).toBe(1);
       expect(rows[0]?.name).toBe('initial_schema');
       expect(rows[1]?.version).toBe(2);
@@ -84,7 +120,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(rows2).toHaveLength(6);
+      expect(rows2).toHaveLength(MIGRATIONS.length);
       expect(rows2[0]?.version).toBe(1);
       expect(rows2[1]?.version).toBe(2);
       expect(rows2[2]?.version).toBe(3);
@@ -241,7 +277,7 @@ describe('Database and Repositories', () => {
         version: number;
         name: string;
       }>;
-      expect(migRows).toHaveLength(6);
+      expect(migRows).toHaveLength(MIGRATIONS.length);
       expect(migRows[1]?.version).toBe(2);
       expect(migRows[1]?.name).toBe('assets_interior_artwork_role');
 

@@ -9,6 +9,7 @@ import {
 } from '@shared/job-state';
 import type { ProviderCapabilities } from '@shared/provider';
 import { OUTPUT_MISSING_MAX_ATTEMPTS } from '@shared/output-missing-recovery';
+import { canUseSavedClips } from '@shared/partial-montage';
 
 export function canRetryJob(job: Pick<Job, 'state' | 'attempt'> & Partial<Pick<Job, 'errorCode' | 'outputMissingRecovery'>>): boolean {
   const recovery = job.errorCode === 'OUTPUT_MISSING' || job.outputMissingRecovery;
@@ -43,7 +44,7 @@ export function isActive(state: JobState): boolean {
 /**
  * Determines available next actions for a job according to rules:
  * - FAILED_RETRYABLE -> retry
- * - FAILED_PROVIDER -> up to four attempts for OUTPUT_MISSING; one manual retry for other provider errors
+ * - FAILED_PROVIDER -> one initial attempt plus four retries for OUTPUT_MISSING; one manual retry for other provider errors
  * - AMBIGUOUS -> check_ambiguous
  * - DOWNLOAD_FAILED -> retry_download
  * - SUCCEEDED / FAILED_REFUSED / FAILED_QUOTA / CANCELLED -> regenerate
@@ -51,9 +52,10 @@ export function isActive(state: JobState): boolean {
  * - else -> none
  */
 export function nextActionsFor(
-  job: Pick<Job, 'state' | 'attempt'> & Partial<Pick<Job, 'errorCode' | 'outputMissingRecovery' | 'retryNotBefore'>>,
+  job: Pick<Job, 'state' | 'attempt'> & Partial<Pick<Job, 'errorCode' | 'outputMissingRecovery' | 'retryNotBefore' | 'creativePlan' | 'segmentClips' | 'segment'>>,
   capabilities?: ProviderCapabilities | null,
 ): JobNextAction[] {
+  if (canUseSavedClips(job)) return ['use_saved_clips', 'regenerate'];
   switch (job.state) {
     case 'FAILED_RETRYABLE':
       return canRetryJob(job) ? ['retry'] : ['regenerate'];

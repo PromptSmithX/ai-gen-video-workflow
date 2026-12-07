@@ -8,6 +8,8 @@ Do not alter, recolor, reposition, distort, mirror or replace the artwork or des
 
 Maintain consistent product identity and garment construction throughout the video.
 
+Determine the garment type, sleeve length, shape and proportions solely from the supplied reference image. Preserve these exact visible features in every frame. Do not lengthen, shorten, roll up or replace the sleeves.
+
 Use natural, realistic fabric texture, hands and skin; nothing looks plastic.
 
 Keep physically continuous motion, realistic gravity and object permanence.

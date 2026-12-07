@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { OUTPUT_MISSING_MAX_ATTEMPTS } from '@shared/output-missing-recovery';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -209,7 +210,7 @@ describe('JobOrchestrator E2E', () => {
     }, 'employee-1');
   }
 
-  it.each([1, 2, 3])('text-only reply: succeeds on retry %i with unchanged input and fresh chat keys', async (retry) => {
+  it.each(Array.from({ length: OUTPUT_MISSING_MAX_ATTEMPTS - 1 }, (_, i) => i + 1))('text-only reply: succeeds on retry %i with unchanged input and fresh chat keys', async (retry) => {
     server.setBehavior('chat_no_video');
     const stack = await createTestStack();
     stack.orchestrator.on('job:updated', (view) => {
@@ -728,7 +729,7 @@ describe('JobOrchestrator E2E', () => {
       stack.orchestrator.stop();
     }
 
-    // 6d: Confirmed chat replies without video exhaust the four-attempt budget.
+    // 6d: Confirmed chat replies without video exhaust the four-retry budget.
     {
       server.clearRequests();
       server.setBehavior('success_no_asset');
@@ -747,15 +748,15 @@ describe('JobOrchestrator E2E', () => {
         'employee-1'
       );
 
-      // Each confirmed text-only reply opens a fresh chat, up to four total generations.
+      // Each confirmed text-only reply opens a fresh chat: one initial generation plus the retry budget.
       const job = await waitForJobState(stack.db, view.job.id, 'FAILED_PROVIDER');
       expect(job.state).toBe('FAILED_PROVIDER');
       expect(job.errorCode).toBe('OUTPUT_MISSING');
-      expect(job.attempt).toBe(4);
-      expect(job.safeErrorMessage).toContain('after 4 attempts');
+      expect(job.attempt).toBe(OUTPUT_MISSING_MAX_ATTEMPTS);
+      expect(job.safeErrorMessage).toContain(`after ${OUTPUT_MISSING_MAX_ATTEMPTS} attempts`);
       expect((await stack.orchestrator.getJob(job.id)).nextActions).toEqual(['regenerate']);
       await expect(stack.orchestrator.retry(job.id, true)).rejects.toThrow(PodError);
-      expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').length).toBe(4);
+      expect(server.getRequests().filter((r) => r.method === 'POST' && r.url === '/v1/jobs').length).toBe(OUTPUT_MISSING_MAX_ATTEMPTS);
       stack.orchestrator.stop();
     }
 
@@ -1047,8 +1048,11 @@ describe('JobOrchestrator E2E', () => {
       body: { error: 'INTERNAL_ERROR' },
     });
 
-    // Wait for a poll attempt to encounter the error
-    await new Promise((r) => setTimeout(r, 150));
+    // Wait for the actual error observation, rather than assuming a poll ran within 150 ms.
+    const noteDeadline = Date.now() + 5000;
+    while (!stack.db.jobs.getById(initialView.job.id)?.safeErrorMessage && Date.now() < noteDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
 
     // Job must still be RUNNING, and safe note must be recorded
     const stillRunning = stack.db.jobs.getById(initialView.job.id);

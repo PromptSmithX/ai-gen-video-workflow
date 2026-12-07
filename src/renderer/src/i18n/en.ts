@@ -180,6 +180,7 @@ export const en = {
       retry: 'Retry',
       check_ambiguous: 'Check Status',
       retry_download: 'Retry Download',
+      use_saved_clips: 'Use saved shots',
       regenerate: 'Regenerate',
       cancel: 'Cancel',
     },
@@ -188,7 +189,13 @@ export const en = {
       clipA: 'Clip 1/2 — front cover',
       clipB: 'Clip 2/2 — inside page',
     },
-    montage: { clip: 'Clip {current}/{total}', clipPrompt: 'Clip {number}: {chars} / {max}' },
+    montage: {
+      clip: 'Clip {current}/{total}',
+      clipPrompt: 'Clip {number}: {chars} / {max}',
+      savedNote: 'Shots {failed} could not be generated after their retries. The video uses {used}/{total} saved shots.',
+      skippedNote: 'Skipped shots: {shots}. Continuing with the remaining shots.',
+      introRemoved: 'The first two seconds of each saved clip were removed.',
+    },
     recovery: {
       status: 'Retrying',
       clip: 'Retrying clip {current}/{total} · retry {retry}/{max}',
@@ -315,7 +322,7 @@ export const en = {
       setDefault: 'Set as Default',
       qualityPreview: 'Prompt Quality Report Preview',
       conceptLibraryNotice:
-        'This template is composed from library files (prompts/company/concepts/tshirt). Edit those files.',
+        'This template is composed from library files (prompts/company/concepts/{dir}). Edit those files.',
     },
     conceptModes: {
       title: 'Concept modes',

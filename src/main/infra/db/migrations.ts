@@ -169,6 +169,20 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 7,
+    name: 'jobs_partial_montage_result',
+    up(db: DatabaseSync): void {
+      db.exec('ALTER TABLE jobs ADD COLUMN partial_montage_result_json TEXT;');
+    },
+  },
+  {
+    version: 8,
+    name: 'jobs_failed_montage_clips',
+    up(db: DatabaseSync): void {
+      db.exec('ALTER TABLE jobs ADD COLUMN failed_montage_clips_json TEXT;');
+    },
+  },
 ];
 
 /**

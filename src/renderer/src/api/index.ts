@@ -46,6 +46,7 @@ const devProxy: PodApi = {
     regenerate: async (input) => (await getDevFakeApi()).jobs.regenerate(input),
     resolveAmbiguous: async (input) => (await getDevFakeApi()).jobs.resolveAmbiguous(input),
     retryDownload: async (input) => (await getDevFakeApi()).jobs.retryDownload(input),
+    useSavedClips: async (input) => (await getDevFakeApi()).jobs.useSavedClips(input),
     cancel: async (input) => (await getDevFakeApi()).jobs.cancel(input),
     setReview: async (input) => (await getDevFakeApi()).jobs.setReview(input),
     onUpdated: (listener) => {

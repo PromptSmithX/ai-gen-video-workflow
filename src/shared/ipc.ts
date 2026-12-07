@@ -8,6 +8,7 @@ import {
   ConceptIdSchema,
   ConceptSeedSchema,
   ConceptWeightsSchema,
+  isNonTshirtConceptTemplateId,
   CreativePlanSchema,
   type ConceptDescription,
 } from './concepts';
@@ -68,9 +69,10 @@ export interface StagedImage {
 
 export type JobNextAction =
   | 'none'
-  | 'retry' // Eligible failed submission; OUTPUT_MISSING has a four-attempt per-clip limit.
+  | 'retry' // Eligible failed submission; OUTPUT_MISSING has a four-retry per-shot limit.
   | 'check_ambiguous' // AMBIGUOUS: reconcile or mark failed — never auto resubmit
   | 'retry_download' // DOWNLOAD_FAILED
+  | 'use_saved_clips' // Local-only export of an unsuccessful montage's saved clips.
   | 'regenerate' // terminal states: new job after explicit confirm
   | 'cancel'; // only when provider canCancel and job is RUNNING/QUEUED
 
@@ -176,7 +178,7 @@ export const ValidatePromptInput = z.object({ text: z.string().max(MONTAGE_PROMP
 export const CategorySchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
   label: z.string().min(1).max(100),
-  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'other']),
+  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'gift-wrap', 'other']),
 });
 
 export const UpdateSettingsInput = z
@@ -191,7 +193,9 @@ export const UpdateSettingsInput = z
     defaultTemplateVersion: z.string().max(50).nullable(),
     /** Concept mode weight overrides (mode id → 0..1000, 0 = disabled); null = library weights. */
     conceptWeights: ConceptWeightsSchema.nullable(),
+    conceptWeightsByTemplate: z.record(z.string(), ConceptWeightsSchema).refine((value) => Object.keys(value).every(isNonTshirtConceptTemplateId), 'Unknown concept template').nullable().optional(),
     conceptMultiShotShare: z.number().int().min(0).max(100).nullable().optional(),
+    conceptMultiShotShareByTemplate: z.record(z.string(), z.number().int().min(0).max(100).nullable()).refine((value) => Object.keys(value).every(isNonTshirtConceptTemplateId), 'Unknown concept template').nullable().optional(),
   })
   .partial();
 export const SetApiKeyInput = z.object({ apiKey: z.string().min(1).max(1024) });
@@ -236,6 +240,7 @@ export interface PodApi {
     regenerate(input: z.infer<typeof RegenerateJobInput>): Promise<IpcResult<JobView>>;
     resolveAmbiguous(input: z.infer<typeof ResolveAmbiguousInput>): Promise<IpcResult<JobView>>;
     retryDownload(input: z.infer<typeof JobIdInput>): Promise<IpcResult<JobView>>;
+    useSavedClips(input: z.infer<typeof JobIdInput>): Promise<IpcResult<JobView>>;
     cancel(input: z.infer<typeof JobIdInput>): Promise<IpcResult<JobView>>;
     setReview(input: z.infer<typeof SetReviewInput>): Promise<IpcResult<JobView>>;
     /** Push updates; returns unsubscribe. */

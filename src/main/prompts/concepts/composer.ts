@@ -79,7 +79,13 @@ export function composeConceptBody(
   }
 
   const scriptText = lib.getScriptText(plan.modeId, plan.scriptId) ?? '';
-  const negativesAndAvoid = `${lib.texts.negatives}\n\n${modeBlock?.avoid ?? ''}`;
+  // Lean layout (the library declares `blocks.craft`): what the product and print must be comes straight after the
+  // rights statement, hands/physics/look follow the script, and each mode's avoid lines continue the shared list.
+  // Without a craft block the original order is kept.
+  const lean = lib.texts.craft !== undefined;
+  const negativesAndAvoid = lean
+    ? `${lib.texts.negatives.trim()}\n${modeBlock?.avoid ?? ''}`
+    : `${lib.texts.negatives}\n\n${modeBlock?.avoid ?? ''}`;
   const output = isMultiShot(plan.shotStructure) ? (lib.texts.outputMultiShot ?? lib.texts.output) : lib.texts.output;
 
   const parts = [
@@ -88,13 +94,15 @@ export function composeConceptBody(
     // company Master leaves it barely 250 under the limit.
     lib.texts.rights ?? null,
     lib.texts.rightsDetail ?? null,
+    lean ? core : null,
     opening,
-    core,
+    lean ? null : core,
     rules,
     moodSection,
     castSection,
     environmentSection,
     scriptText,
+    lean ? lib.texts.craft! : null,
     negativesAndAvoid,
     output,
   ];
