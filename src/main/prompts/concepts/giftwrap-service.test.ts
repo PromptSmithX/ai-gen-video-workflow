@@ -18,7 +18,7 @@ const makeService = (extra: Record<string, unknown> = {}) => createPromptService
 describe('giftwrap concept service', () => {
   it('lists tshirt-concepts and giftwrap-concepts when both libraries load', () => {
     const ids = makeService().listTemplates().filter((template) => template.id.endsWith('-concepts')).map((template) => template.id);
-    expect(ids).toEqual(['tshirt-concepts', 'giftwrap-concepts']);
+    expect(ids).toEqual(['tshirt-concepts', 'giftwrap-concepts', 'blanket-concepts']);
   });
 
   it('renders every giftwrap mode and script within 32,000 chars with all 8 quality rules', () => {

@@ -407,6 +407,11 @@ export function loadConfig(args: {
       const defaultGiftWrap = DEFAULT_CATEGORIES.find((c) => c.id === 'wrapping-paper');
       if (defaultGiftWrap) categories = [...categories, defaultGiftWrap];
     }
+    // Blanket has a concept template since 0.2.8: a stored list from an older install gets the default category.
+    if (!categories.some((c) => c.id === 'blanket')) {
+      const defaultBlanket = DEFAULT_CATEGORIES.find((c) => c.id === 'blanket');
+      if (defaultBlanket) categories = [...categories, defaultBlanket];
+    }
   }
 
   return {

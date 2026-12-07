@@ -1,0 +1,361 @@
+{
+  "id": "blanket-concepts",
+  "version": "placeholder-blanket-v1",
+  "title": "Blanket — review concepts, 7 modes (PLACEHOLDER)",
+  "placeholder": true,
+  "note": "Tracked placeholder for CI and development. The company library in prompts/company/concepts/blanket/ replaces it.",
+  "durationSeconds": 10,
+  "blocks": {
+    "core": "core.md",
+    "negatives": "negatives.md",
+    "output": "output.md",
+    "rights": "rights.md",
+    "craft": "craft.md"
+  },
+  "shotMix": {
+    "multiShotShare": 70
+  },
+  "montage": {
+    "sourceSeconds": 10,
+    "defaultWindow": {
+      "from": 2.5,
+      "to": 5.833
+    },
+    "recipes": [
+      {
+        "id": "show-feel-cozy",
+        "label": "Show, feel, cosy",
+        "weight": 2,
+        "clips": [
+          {
+            "modes": [
+              "hold-up-show"
+            ]
+          },
+          {
+            "modes": [
+              "softness-touch",
+              "bed-spread"
+            ]
+          },
+          {
+            "modes": [
+              "lap-cozy",
+              "sofa-lean"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "look-touch-wrap",
+        "label": "Look, touch, wrap",
+        "weight": 1,
+        "clips": [
+          {
+            "modes": [
+              "camera-reveal"
+            ]
+          },
+          {
+            "modes": [
+              "softness-touch"
+            ]
+          },
+          {
+            "modes": [
+              "shoulder-wrap",
+              "hold-up-show"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "sections": {
+    "mood": "## MOOD",
+    "cast": "## WHO IS IN FRAME",
+    "environment": "## SETTING"
+  },
+  "antiRepeat": {
+    "window": 20,
+    "lastPenalty": 0.25,
+    "recentCount": 3,
+    "recentPenalty": 0.6,
+    "comboWindow": 20,
+    "comboAttempts": 12
+  },
+  "compatibility": [],
+  "composedForbiddenPhrases": [
+    "garment",
+    "T-shirt"
+  ],
+  "options": {
+    "scenes": [
+      {
+        "id": "home-room",
+        "label": "Home room",
+        "tags": [],
+        "text": "A room in an ordinary home."
+      }
+    ],
+    "casts": [
+      {
+        "id": "adult",
+        "label": "Adult",
+        "tags": [],
+        "text": "One adult."
+      },
+      {
+        "id": "hands-only",
+        "label": "Hands only",
+        "tags": [],
+        "text": "Only one hand appears."
+      }
+    ],
+    "lighting": [],
+    "moods": [
+      {
+        "id": "cozy",
+        "label": "Cozy",
+        "tags": [],
+        "text": "A cozy review."
+      }
+    ]
+  },
+  "modes": [
+    {
+      "id": "hold-up-show",
+      "label": "Hold Up and Show",
+      "risk": "medium",
+      "weight": 20,
+      "block": "modes/hold-up-show.md",
+      "scenes": [
+        "home-room"
+      ],
+      "casts": [
+        "adult"
+      ],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "hold-up-show-a",
+          "label": "Hold Up and Show A",
+          "weight": 1,
+          "file": "scripts/hold-up-show/hold-up-show-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "lap-cozy",
+      "label": "Cosy on the Lap",
+      "risk": "medium",
+      "weight": 18,
+      "block": "modes/lap-cozy.md",
+      "scenes": [
+        "home-room"
+      ],
+      "casts": [
+        "adult"
+      ],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "lap-cozy-a",
+          "label": "Cosy on the Lap A",
+          "weight": 1,
+          "file": "scripts/lap-cozy/lap-cozy-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "bed-spread",
+      "label": "On the Bed",
+      "risk": "low",
+      "weight": 16,
+      "block": "modes/bed-spread.md",
+      "scenes": [
+        "home-room"
+      ],
+      "casts": [
+        "adult"
+      ],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "bed-spread-a",
+          "label": "On the Bed A",
+          "weight": 1,
+          "file": "scripts/bed-spread/bed-spread-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "softness-touch",
+      "label": "Soft to the Touch",
+      "risk": "low",
+      "weight": 15,
+      "block": "modes/softness-touch.md",
+      "scenes": [
+        "home-room"
+      ],
+      "casts": [
+        "hands-only"
+      ],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "softness-touch-a",
+          "label": "Soft to the Touch A",
+          "weight": 1,
+          "file": "scripts/softness-touch/softness-touch-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "sofa-lean",
+      "label": "Draped on the Sofa",
+      "risk": "medium",
+      "weight": 14,
+      "block": "modes/sofa-lean.md",
+      "scenes": [
+        "home-room"
+      ],
+      "casts": [
+        "adult"
+      ],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "sofa-lean-a",
+          "label": "Draped on the Sofa A",
+          "weight": 1,
+          "file": "scripts/sofa-lean/sofa-lean-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "shoulder-wrap",
+      "label": "Wrapped Up",
+      "risk": "high",
+      "weight": 8,
+      "block": "modes/shoulder-wrap.md",
+      "scenes": [
+        "home-room"
+      ],
+      "casts": [
+        "adult"
+      ],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "shoulder-wrap-a",
+          "label": "Wrapped Up A",
+          "weight": 1,
+          "file": "scripts/shoulder-wrap/shoulder-wrap-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    },
+    {
+      "id": "camera-reveal",
+      "label": "Handheld Look",
+      "risk": "low",
+      "weight": 9,
+      "block": "modes/camera-reveal.md",
+      "scenes": [],
+      "casts": [],
+      "lighting": [],
+      "moods": [
+        "cozy"
+      ],
+      "shotStructures": [
+        "single"
+      ],
+      "scripts": [
+        {
+          "id": "camera-reveal-a",
+          "label": "Handheld Look A",
+          "weight": 1,
+          "file": "scripts/camera-reveal/camera-reveal-a.md",
+          "shotStructure": "single",
+          "montageWindow": {
+            "from": 2.5,
+            "to": 5.833
+          }
+        }
+      ],
+      "forbiddenPhrases": []
+    }
+  ]
+}

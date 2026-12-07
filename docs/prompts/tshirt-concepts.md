@@ -12,6 +12,11 @@ from `prompts/concepts/<dir>/`; a broken company library is reported and does no
 legacy `conceptWeights` and `conceptMultiShotShare` settings remain the T-shirt values, while other template values use
 the corresponding `*ByTemplate` records. Anti-repeat history is requested separately for each template id.
 
+Registered libraries: `tshirt-concepts` (`tshirt`, category `t-shirt`), `giftwrap-concepts` (`giftwrap`, category
+`wrapping-paper`) and `blanket-concepts` (`blanket`, category `blanket`, prompt group `home-decor`). Adding a library is
+one registry entry plus its placeholder directory; the employee product toggle and the Admin weights selector read the
+registry. A stored category list that lacks `wrapping-paper` or `blanket` gets the default category appended.
+
 ## 1. Where libraries live
 
 | Library | Path | Tracked | Loaded when |
