@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isConceptCategory, isConceptTemplateId, isMontagePlan, type CreativePlan } from '@shared/concepts';
+import { getConceptTemplateDef, isConceptPairValid, isConceptTemplateId, isMontagePlan, type CreativePlan } from '@shared/concepts';
 import type { AppConfig } from '@shared/config';
 import type { Asset, Job, ReviewStatus } from '@shared/domain';
 import { normalizeSku } from '@shared/domain';
@@ -225,10 +225,10 @@ export class JobOrchestrator extends EventEmitter {
       throw new PodError('CONFIG_INVALID', 'Category not found in configuration');
     }
 
-    if (isConceptTemplateId(input.templateId) && !isConceptCategory(input.categoryId)) {
+    if (isConceptTemplateId(input.templateId) && !isConceptPairValid(input.templateId, input.categoryId)) {
       throw new PodError(
         'INVALID_PROMPT',
-        'The T-shirt concept template is only available for the T-shirt category',
+        `The ${getConceptTemplateDef(input.templateId)?.label ?? 'Concept'} concept template is only available for its own category`,
       );
     }
 

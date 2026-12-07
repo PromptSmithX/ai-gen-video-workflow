@@ -1,4 +1,4 @@
-import { isConceptCategory, isConceptTemplateId } from '@shared/concepts';
+import { getConceptTemplateDef, isConceptPairValid, isConceptTemplateId } from '@shared/concepts';
 import { PodError } from '@shared/errors';
 import type { CreateJobInput, PromptPreviewInput } from '@shared/ipc';
 import type { ConceptRenderOptions } from '@shared/services';
@@ -7,10 +7,11 @@ import type { ConceptRenderOptions } from '@shared/services';
  * Asserts that the template and category are compatible for concept templates.
  */
 export function assertConceptCategory(templateId: string, categoryId: string): void {
-  if (isConceptTemplateId(templateId) && !isConceptCategory(categoryId)) {
+  if (isConceptTemplateId(templateId) && !isConceptPairValid(templateId, categoryId)) {
+    const label = getConceptTemplateDef(templateId)?.label ?? 'Concept';
     throw new PodError(
       'INVALID_PROMPT',
-      'The T-shirt concept template is only available for the T-shirt category',
+      `The ${label} concept template is only available for its own category`,
     );
   }
 }
