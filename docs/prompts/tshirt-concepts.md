@@ -4,6 +4,14 @@ The T-shirt category no longer sends one fixed prompt. The **concept template** 
 **concept library**: it picks ONE presentation mode, then only options that mode allows, and assembles the text in a
 fixed block order. Contract: `src/shared/concepts.ts`. Engine: `src/main/prompts/concepts/`.
 
+## 0. Several concept libraries
+
+The engine uses the shared registry in `src/shared/concepts.ts` to map each concept category to its own template and
+library directory. A library is loaded from `prompts/company/concepts/<dir>/` when a company manifest exists, otherwise
+from `prompts/concepts/<dir>/`; a broken company library is reported and does not fall back to the placeholder. The
+legacy `conceptWeights` and `conceptMultiShotShare` settings remain the T-shirt values, while other template values use
+the corresponding `*ByTemplate` records. Anti-repeat history is requested separately for each template id.
+
 ## 1. Where libraries live
 
 | Library | Path | Tracked | Loaded when |

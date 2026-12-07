@@ -9,6 +9,9 @@ import {
   CreativePlanSchema,
   isConceptCategory,
   isConceptTemplateId,
+  conceptTemplateIdForCategory,
+  isConceptPairValid,
+  getConceptTemplateDef,
   type ConceptLibraryManifest,
   type ConceptMode,
   type ConceptOption,
@@ -188,5 +191,22 @@ describe('concept contracts', () => {
     for (const mode of lib.modes) {
       if (mode.preset) expect(mode.preset.templateId).toBe('tshirt-review');
     }
+  });
+});
+
+describe('concept template registry', () => {
+  it('registry maps t-shirt and wrapping-paper to their own concept templates', () => {
+    expect(isConceptTemplateId('tshirt-concepts')).toBe(true);
+    expect(isConceptCategory('wrapping-paper')).toBe(true);
+    expect(conceptTemplateIdForCategory('t-shirt')).toBe('tshirt-concepts');
+    expect(conceptTemplateIdForCategory('wrapping-paper')).toBe('giftwrap-concepts');
+    expect(isConceptPairValid('tshirt-concepts', 't-shirt')).toBe(true);
+    expect(isConceptPairValid('giftwrap-concepts', 'wrapping-paper')).toBe(true);
+    expect(getConceptTemplateDef('giftwrap-concepts')?.dir).toBe('giftwrap');
+  });
+
+  it("isConceptPairValid rejects a concept template paired with another template's category", () => {
+    expect(isConceptPairValid(CONCEPT_TEMPLATE_ID, 'wrapping-paper')).toBe(false);
+    expect(isConceptPairValid('giftwrap-concepts', 't-shirt')).toBe(false);
   });
 });

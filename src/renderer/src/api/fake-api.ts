@@ -34,6 +34,7 @@ import { JOB_STATE_LABELS } from '@shared/job-state';
 import { canUseSavedClips, jobStateLabel, savedMontageResult } from '@shared/partial-montage';
 import {
   CONCEPT_TEMPLATE_ID,
+  GIFTWRAP_CONCEPT_TEMPLATE_ID,
   type ConceptDescription,
   type ConceptModeSummary,
   type ConceptView,
@@ -54,6 +55,19 @@ export const FAKE_CONCEPT_MODES: ConceptModeSummary[] = [
 
 // Default initial templates
 const INITIAL_TEMPLATES: PromptTemplate[] = [
+  {
+    id: GIFTWRAP_CONCEPT_TEMPLATE_ID,
+    version: '1.0.0',
+    title: 'Wrapping Paper Concept Composer',
+    isPlaceholder: true,
+    source: 'builtin',
+    isDefault: true,
+    createdAt: '2026-11-26T00:00:00.000Z',
+    note: 'PLACEHOLDER - Dynamic composition from giftwrap concept library',
+    body: 'A dynamic wrapping paper concept video for {{sku}}.',
+    conceptModes: FAKE_CONCEPT_MODES,
+    conceptShotMix: { defaultShare: 70, share: 70, montage: false },
+  },
   {
     id: CONCEPT_TEMPLATE_ID,
     version: '1.0.0',
@@ -570,7 +584,7 @@ export class FakeApiStore {
               createdAt: t.createdAt,
               note: t.note,
             };
-            if (t.id === CONCEPT_TEMPLATE_ID) {
+            if (t.id === CONCEPT_TEMPLATE_ID || t.id === GIFTWRAP_CONCEPT_TEMPLATE_ID) {
               const weights = this.settings.conceptWeights;
               summary.conceptModes = FAKE_CONCEPT_MODES.map((m) => ({
                 ...m,

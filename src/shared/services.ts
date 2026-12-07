@@ -188,7 +188,8 @@ export interface MediaLibrary {
 // ---------------------------------------------------------------------------------------------------------------
 // Prompts (src/main/prompts) — factory:
 //   `createPromptService(opts: { builtinDir: string; adminDir: string; companyMasterPath: string | null;
-//                                conceptLibraryDir?: string | null; conceptHistory?: () => CreativePlan[] }): PromptService`
+//                                conceptLibraryDir?: string | null; conceptLibraryDirs?: Record<string, string | null>;
+//                                conceptHistory?: (templateId: string) => CreativePlan[] }): PromptService`
 //   conceptLibraryDir: undefined = auto (<builtinDir>/company/concepts/tshirt, else <builtinDir>/concepts/tshirt),
 //   null = no concept library, string = that dir. conceptHistory: recent plans (newest first) for anti-repeat.
 // ---------------------------------------------------------------------------------------------------------------
@@ -229,8 +230,8 @@ export interface PromptService {
   saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary;
   setDefault(id: string, version: string): void;
   /** Admin weight overrides for concept modes (mode id → weight, 0 = disabled); null = library weights. */
-  setConceptWeights(weights: ConceptWeights | null): void;
-  setConceptMultiShotShare(share: number | null): void;
+  setConceptWeights(weights: ConceptWeights | null, templateId?: string): void;
+  setConceptMultiShotShare(share: number | null, templateId?: string): void;
   /** Summary + labels of a stored plan (Queue / Library); null when no concept library with that id is loaded. */
   describeConcept(plan: CreativePlan): ConceptDescription | null;
 }

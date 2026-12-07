@@ -61,6 +61,8 @@ export interface AdminSettings {
    * pushes it to `PromptService.setConceptWeights` at startup and after every update.
    */
   conceptWeights?: ConceptWeights | null;
+  conceptWeightsByTemplate?: Record<string, ConceptWeights> | null;
   /** Effective multi-shot share override; null uses the library default. */
   conceptMultiShotShare?: number | null;
+  conceptMultiShotShareByTemplate?: Record<string, number | null> | null;
 }

@@ -4,6 +4,8 @@ import path from 'node:path';
 import { PodError } from '@shared/errors';
 import {
   CONCEPT_TEMPLATE_ID,
+  CONCEPT_TEMPLATES,
+  isConceptTemplateId,
   ConceptWeightsSchema,
   type ConceptDescription,
   type ConceptModeSummary,
@@ -44,7 +46,8 @@ export interface CreatePromptServiceOptions {
   adminDir: string;
   companyMasterPath?: string | null;
   conceptLibraryDir?: string | null;
-  conceptHistory?: () => CreativePlan[];
+  conceptLibraryDirs?: Record<string, string | null>;
+  conceptHistory?: (templateId: string) => CreativePlan[];
   /** Desktop apparel videos always plan exactly three independently generated shots. */
   requiredMontageClips?: 3;
 }
@@ -53,6 +56,7 @@ export interface PromptServiceInstance extends PromptService {
   readonly companyFileWarning?: string | null;
   readonly hasCompanyWarning: boolean;
   readonly conceptLibraryWarning: string | null;
+  readonly conceptLibraryWarnings: Record<string, string>;
 }
 
 type StoredTemplate = PromptTemplate;
@@ -109,13 +113,25 @@ function generateOverviewBody(manifest: LoadedConceptLibrary['manifest'], weight
  * and validating prompt templates.
  */
 export function createPromptService(opts: CreatePromptServiceOptions): PromptServiceInstance {
-  const { builtinDir, adminDir, companyMasterPath, conceptLibraryDir, conceptHistory } = opts;
+  const { builtinDir, adminDir, companyMasterPath, conceptLibraryDir, conceptLibraryDirs, conceptHistory } = opts;
   const templates: StoredTemplate[] = [];
   let companyFileWarning: string | null = null;
   let conceptLibraryWarning: string | null = null;
+  const conceptLibraryWarnings: Record<string, string> = {};
+  const libraries = new Map<string, LoadedConceptLibrary>();
+  const conceptWeightsByTemplate = new Map<string, ConceptWeights | null>();
+  const conceptMultiShotShareByTemplate = new Map<string, number | null>();
+  let activeTemplateId = CONCEPT_TEMPLATE_ID;
   let loadedLib: LoadedConceptLibrary | null = null;
   let conceptWeights: ConceptWeights | null = null;
   let conceptMultiShotShare: number | null = null;
+  const activate = (templateId: string): LoadedConceptLibrary | null => {
+    activeTemplateId = templateId;
+    loadedLib = libraries.get(templateId) ?? null;
+    conceptWeights = conceptWeightsByTemplate.get(templateId) ?? null;
+    conceptMultiShotShare = conceptMultiShotShareByTemplate.get(templateId) ?? null;
+    return loadedLib;
+  };
   const patchAvailability = new Map<string, boolean>();
 
   // 1. Load built-in templates from <builtinDir>/master/*.md or <builtinDir>/*.md
@@ -286,48 +302,36 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     }
   }
 
-  // 5. Load concept library
-  if (conceptLibraryDir !== undefined) {
-    if (conceptLibraryDir !== null) {
-      const res = loadConceptLibrary(conceptLibraryDir);
-      if ('library' in res) {
-        loadedLib = res.library;
-      } else {
-        conceptLibraryWarning = res.warning;
-      }
+  // 5. Load each registered concept library independently.
+  for (const definition of CONCEPT_TEMPLATES) {
+    const explicit = definition.id === CONCEPT_TEMPLATE_ID ? conceptLibraryDirs?.[definition.id] ?? conceptLibraryDir : conceptLibraryDirs?.[definition.id];
+    let result: ReturnType<typeof loadConceptLibrary> | null = null;
+    if (explicit !== undefined) {
+      if (explicit !== null) result = loadConceptLibrary(explicit, definition.id);
+    } else {
+      const companyDir = path.join(builtinDir, 'company', 'concepts', definition.dir);
+      const placeholderDir = path.join(builtinDir, 'concepts', definition.dir);
+      if (fs.existsSync(path.join(companyDir, 'library.json'))) result = loadConceptLibrary(companyDir, definition.id);
+      else if (fs.existsSync(path.join(placeholderDir, 'library.json'))) result = loadConceptLibrary(placeholderDir, definition.id);
     }
-  } else {
-    // undefined means <builtinDir>/company/concepts/tshirt if its library.json exists,
-    // else <builtinDir>/concepts/tshirt if that one exists.
-    // A company library that exists but fails to load gives no concept template plus the warning.
-    // It must never fall back to the placeholder.
-    const companyDir = path.join(builtinDir, 'company', 'concepts', 'tshirt');
-    const placeholderDir = path.join(builtinDir, 'concepts', 'tshirt');
-
-    if (fs.existsSync(path.join(companyDir, 'library.json'))) {
-      const res = loadConceptLibrary(companyDir);
-      if ('library' in res) {
-        loadedLib = res.library;
-      } else {
-        conceptLibraryWarning = res.warning;
-      }
-    } else if (fs.existsSync(path.join(placeholderDir, 'library.json'))) {
-      const res = loadConceptLibrary(placeholderDir);
-      if ('library' in res) {
-        loadedLib = res.library;
-      } else {
-        conceptLibraryWarning = res.warning;
-      }
+    if (result && 'library' in result) libraries.set(definition.id, result.library);
+    else if (result && 'warning' in result) {
+      conceptLibraryWarnings[definition.id] = result.warning;
+      if (definition.id === CONCEPT_TEMPLATE_ID) conceptLibraryWarning = result.warning;
     }
   }
+  activate(CONCEPT_TEMPLATE_ID);
 
-  if (loadedLib && opts.requiredMontageClips && !loadedLib.manifest.montage) {
-    const modes = loadedLib.manifest.modes.filter((mode) => mode.scripts.some((script) => script.shotStructure === 'single')).map((mode) => mode.id);
-    loadedLib.manifest.montage = {
-      sourceSeconds: 10,
-      defaultWindow: { from: 6.667, to: 10 },
-      recipes: [{ id: 'three-shot-apparel', label: 'Three-shot apparel video', weight: 1, clips: Array.from({ length: 3 }, () => ({ modes: [...modes] })) }],
-    };
+  for (const definition of CONCEPT_TEMPLATES) {
+    const library = libraries.get(definition.id);
+    if (library && opts.requiredMontageClips && !library.manifest.montage) {
+      const modes = library.manifest.modes.filter((mode) => mode.scripts.some((script) => script.shotStructure === 'single')).map((mode) => mode.id);
+      library.manifest.montage = {
+        sourceSeconds: 10,
+        defaultWindow: { from: 6.667, to: 10 },
+        recipes: [{ id: definition.id === CONCEPT_TEMPLATE_ID ? 'three-shot-apparel' : `three-shot-${definition.dir}`, label: `Three-shot ${definition.label.toLowerCase()} video`, weight: 1, clips: Array.from({ length: 3 }, () => ({ modes: [...modes] })) }],
+      };
+    }
   }
 
   function isModeAvailable(modeId: string): boolean {
@@ -420,7 +424,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     if (!isMontagePlan(plan)) {
       const body = composeConceptBody(loadedLib!, plan, getPresetBody(plan.modeId));
       const rendered = renderPrompt({
-        templateId: CONCEPT_TEMPLATE_ID,
+        templateId: activeTemplateId,
         templateVersion: loadedLib!.manifest.version,
         templateBody: body,
         isPlaceholder: loadedLib!.manifest.placeholder,
@@ -437,7 +441,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       const clipPlan = montageClipPlan(plan, index);
       const body = composeConceptBody(loadedLib!, clipPlan, getPresetBody(clipPlan.modeId));
       return renderPrompt({
-        templateId: CONCEPT_TEMPLATE_ID,
+        templateId: activeTemplateId,
         templateVersion: loadedLib!.manifest.version,
         templateBody: body,
         isPlaceholder: loadedLib!.manifest.placeholder,
@@ -470,7 +474,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       text,
       chars: Math.max(...clips.map((clip) => clip.chars)),
       maxChars: args.maxChars,
-      templateId: CONCEPT_TEMPLATE_ID,
+      templateId: activeTemplateId,
       templateVersion: loadedLib!.manifest.version,
       isPlaceholder: loadedLib!.manifest.placeholder,
       quality,
@@ -489,8 +493,12 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     get conceptLibraryWarning() {
       return conceptLibraryWarning;
     },
+    get conceptLibraryWarnings() {
+      return { ...conceptLibraryWarnings };
+    },
 
     listTemplates(): PromptTemplateSummary[] {
+      const previousTemplateId = activeTemplateId;
       // Return summaries sorted by id, then by version
       const list: PromptTemplateSummary[] = templates
         .map((t) => ({
@@ -510,7 +518,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           return a.version.localeCompare(b.version, undefined, { numeric: true });
         });
 
-      if (loadedLib) {
+      for (const definition of CONCEPT_TEMPLATES) {
+        activate(definition.id);
+        if (!loadedLib) continue;
         const conceptModes: ConceptModeSummary[] = loadedLib.manifest.modes.map((mode) => ({
           id: mode.id,
           label: mode.label,
@@ -521,7 +531,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         }));
 
         list.push({
-          id: CONCEPT_TEMPLATE_ID,
+          id: definition.id,
           version: loadedLib.manifest.version,
           title: loadedLib.manifest.title,
           isPlaceholder: loadedLib.manifest.placeholder,
@@ -539,11 +549,14 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         });
       }
 
+      activate(previousTemplateId);
       return list;
     },
 
     getTemplate(id: string, version?: string): PromptTemplate {
-      if (id === CONCEPT_TEMPLATE_ID) {
+      const previousTemplateId = activeTemplateId;
+      if (isConceptTemplateId(id)) {
+        activate(id);
         if (!loadedLib) {
           throw new PodError('TEMPLATE_NOT_FOUND', `Template "${id}" was not found`);
         }
@@ -553,8 +566,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             `Template "${id}" (version: ${version}) was not found`,
           );
         }
-        return {
-          id: CONCEPT_TEMPLATE_ID,
+        const result: PromptTemplate = {
+          id,
           version: loadedLib.manifest.version,
           title: loadedLib.manifest.title,
           isPlaceholder: loadedLib.manifest.placeholder,
@@ -564,6 +577,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           note: loadedLib.manifest.note ?? null,
           body: generateOverviewBody(loadedLib.manifest, conceptWeights, opts.requiredMontageClips ? 100 : conceptMultiShotShare),
         };
+        activate(previousTemplateId);
+        return result;
       }
 
       let target: StoredTemplate | undefined;
@@ -595,14 +610,15 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
 
     render(args: RenderArgs): RenderedPrompt {
-      if (args.templateId === CONCEPT_TEMPLATE_ID) {
+      if (isConceptTemplateId(args.templateId)) {
+        activate(args.templateId);
         // 1. With no library, return errors: ['Concept library is not loaded'] and text: ''.
         if (!loadedLib) {
           return {
             text: '',
             chars: 0,
             maxChars: args.maxChars,
-            templateId: CONCEPT_TEMPLATE_ID,
+            templateId: activeTemplateId,
             templateVersion: args.templateVersion ?? 'unknown',
             isPlaceholder: true,
             quality: { passed: false, checks: [] },
@@ -615,6 +631,15 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         // and concept with those checks. Never re-plan a supplied plan.
         if (args.concept?.plan) {
           const plan = args.concept.plan;
+          if (plan.libraryId !== args.templateId) {
+            return {
+              text: '', chars: 0, maxChars: args.maxChars,
+              templateId: args.templateId, templateVersion: args.templateVersion ?? 'unknown',
+              isPlaceholder: true, quality: { passed: false, checks: [] },
+              errors: ['CONCEPT_PLAN_LIBRARY_MISMATCH'],
+            };
+          }
+          activate(plan.libraryId);
           const structureChecks = validatePlanStructure(loadedLib, plan, isModeAvailable, isScriptAvailable);
           if (opts.requiredMontageClips && plan.montage?.clips.length !== opts.requiredMontageClips) {
             structureChecks.push({ id: 'montage_valid', label: 'Apparel videos require exactly three shots', passed: false });
@@ -624,7 +649,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
               text: '',
               chars: 0,
               maxChars: args.maxChars,
-              templateId: CONCEPT_TEMPLATE_ID,
+              templateId: activeTemplateId,
               templateVersion: loadedLib.manifest.version,
               isPlaceholder: loadedLib.manifest.placeholder,
               quality: { passed: false, checks: [] },
@@ -650,7 +675,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           const categorySnippet = loadCategorySnippet(args.categoryGroup);
 
           const rendered = renderPrompt({
-            templateId: CONCEPT_TEMPLATE_ID,
+            templateId: activeTemplateId,
             templateVersion: loadedLib.manifest.version,
             templateBody: body,
             isPlaceholder: loadedLib.manifest.placeholder,
@@ -679,7 +704,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
           return {
             ...rendered,
-            templateId: CONCEPT_TEMPLATE_ID,
+            templateId: activeTemplateId,
             templateVersion: loadedLib.manifest.version,
             isPlaceholder: loadedLib.manifest.placeholder,
             concept: {
@@ -692,7 +717,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
         // 3. Otherwise plan with inputs: seed, history, weights, forceModeId
         const seed = args.concept?.seed ?? randomSeed();
-        const history = conceptHistory?.() ?? [];
+        const history = conceptHistory?.(activeTemplateId) ?? [];
         const planResult = planConcept(loadedLib, {
           seed,
           history,
@@ -708,7 +733,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             text: '',
             chars: 0,
             maxChars: args.maxChars,
-            templateId: CONCEPT_TEMPLATE_ID,
+            templateId: activeTemplateId,
             templateVersion: loadedLib.manifest.version,
             isPlaceholder: loadedLib.manifest.placeholder,
             quality: { passed: false, checks: [] },
@@ -724,7 +749,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         } else {
           const body = composeConceptBody(loadedLib, currentPlan, getPresetBody(currentPlan.modeId));
           rendered = renderPrompt({
-          templateId: CONCEPT_TEMPLATE_ID,
+          templateId: activeTemplateId,
           templateVersion: loadedLib.manifest.version,
           templateBody: body,
           isPlaceholder: loadedLib.manifest.placeholder,
@@ -768,7 +793,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             const retryRendered = isMontagePlan(retryPlan)
               ? renderConceptPlan(args, retryPlan)
               : renderPrompt({
-                  templateId: CONCEPT_TEMPLATE_ID,
+                  templateId: activeTemplateId,
                   templateVersion: loadedLib.manifest.version,
                   templateBody: composeConceptBody(loadedLib, retryPlan, getPresetBody(retryPlan.modeId)),
                   isPlaceholder: loadedLib.manifest.placeholder,
@@ -809,7 +834,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
             if (!('error' in heldPlan)) {
               const heldRendered = renderPrompt({
-                templateId: CONCEPT_TEMPLATE_ID,
+                templateId: activeTemplateId,
                 templateVersion: loadedLib.manifest.version,
                 templateBody: composeConceptBody(loadedLib, heldPlan, getPresetBody(heldPlan.modeId)),
                 isPlaceholder: loadedLib.manifest.placeholder,
@@ -846,7 +871,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
 
         return {
           ...rendered,
-          templateId: CONCEPT_TEMPLATE_ID,
+          templateId: activeTemplateId,
           templateVersion: loadedLib.manifest.version,
           isPlaceholder: loadedLib.manifest.placeholder,
           concept: {
@@ -889,9 +914,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           text,
           chars: 0,
           maxChars,
-          templateId: CONCEPT_TEMPLATE_ID,
-          templateVersion: loadedLib?.manifest.version ?? 'unknown',
-          isPlaceholder: loadedLib?.manifest.placeholder ?? true,
+          templateId: '',
+          templateVersion: 'unknown',
+          isPlaceholder: true,
           quality: { passed: false, checks: [] },
           errors: ['Montage prompt must contain every clip marker in order'],
         };
@@ -906,16 +931,17 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         text,
         chars: Math.max(...parts.map((part) => part.length)),
         maxChars,
-        templateId: CONCEPT_TEMPLATE_ID,
-        templateVersion: loadedLib?.manifest.version ?? 'unknown',
-        isPlaceholder: loadedLib?.manifest.placeholder ?? true,
+        templateId: '',
+        templateVersion: 'unknown',
+        isPlaceholder: true,
         quality: { passed: rs.every((result) => result.quality.passed), checks },
         errors,
       };
     },
 
     saveTemplateVersion(args: { id: string; title?: string; body: string; note?: string }): PromptTemplateSummary {
-      if (args.id === CONCEPT_TEMPLATE_ID) {
+      if (isConceptTemplateId(args.id)) {
+        activate(args.id);
         throw new PodError(
           'INVALID_STATE',
           'The concept template is edited as library files, not in Admin',
@@ -992,7 +1018,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
 
     setDefault(id: string, version: string): void {
-      if (id === CONCEPT_TEMPLATE_ID) {
+      if (isConceptTemplateId(id)) {
+        activate(id);
         if (!loadedLib || version !== loadedLib.manifest.version) {
           throw new PodError(
             'TEMPLATE_NOT_FOUND',
@@ -1017,23 +1044,26 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
       persistDefaultSelection(adminDir, id, version);
     },
 
-    setConceptWeights(weights: ConceptWeights | null): void {
+    setConceptWeights(weights: ConceptWeights | null, templateId = CONCEPT_TEMPLATE_ID): void {
       if (weights === null) {
-        conceptWeights = null;
-        return;
+        conceptWeightsByTemplate.set(templateId, null);
+      } else {
+        const parsed = ConceptWeightsSchema.safeParse(weights);
+        conceptWeightsByTemplate.set(templateId, parsed.success ? parsed.data : null);
       }
-      const parsed = ConceptWeightsSchema.safeParse(weights);
-      conceptWeights = parsed.success ? parsed.data : null;
+      activate(activeTemplateId);
     },
-    setConceptMultiShotShare(share: number | null): void {
-      conceptMultiShotShare = share !== null && Number.isInteger(share) && share >= 0 && share <= 100 ? share : null;
+    setConceptMultiShotShare(share: number | null, templateId = CONCEPT_TEMPLATE_ID): void {
+      conceptMultiShotShareByTemplate.set(templateId, share !== null && Number.isInteger(share) && share >= 0 && share <= 100 ? share : null);
+      activate(activeTemplateId);
     },
 
     describeConcept(plan: CreativePlan): ConceptDescription | null {
-      if (!loadedLib || loadedLib.manifest.id !== plan.libraryId) {
-        return null;
-      }
-      return describePlan(loadedLib, plan);
+      const previousTemplateId = activeTemplateId;
+      const library = activate(plan.libraryId);
+      const result = library ? describePlan(library, plan) : null;
+      activate(previousTemplateId);
+      return result;
     },
   };
 }

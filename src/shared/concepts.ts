@@ -1,5 +1,5 @@
 /**
- * T-shirt concept composition ("Prompt Composition System"). Shared contract: changing it needs the lead's approval.
+ * Concept composition ("Prompt Composition System") shared contracts.
  *
  * A concept-template prompt is not one fixed text. Main picks ONE presentation mode (weighted, with anti-repeat over
  * recent jobs), then only mode-compatible scene / cast / lighting / mood / script options, and composes the prompt
@@ -18,16 +18,58 @@ import { z } from 'zod';
 
 /** Virtual template id. Listed by the PromptService only when a concept library is loaded. */
 export const CONCEPT_TEMPLATE_ID = 'tshirt-concepts';
+export const GIFTWRAP_CONCEPT_TEMPLATE_ID = 'giftwrap-concepts';
+
+export interface ConceptTemplateDef {
+  /** Template id = library.json `id`. */
+  id: string;
+  /** Library folder name under prompts/company/concepts/ and prompts/concepts/. */
+  dir: string;
+  /** Category ids that use this template. */
+  categoryIds: readonly string[];
+  /** Short product label for UI. */
+  label: string;
+}
+
+export const CONCEPT_TEMPLATES: readonly ConceptTemplateDef[] = [
+  { id: CONCEPT_TEMPLATE_ID, dir: 'tshirt', categoryIds: ['t-shirt'], label: 'T-shirt' },
+  { id: GIFTWRAP_CONCEPT_TEMPLATE_ID, dir: 'giftwrap', categoryIds: ['wrapping-paper'], label: 'Wrapping paper' },
+];
 
 /** Category ids whose default template is the concept template. Every other category keeps its current default. */
-export const CONCEPT_CATEGORY_IDS: readonly string[] = ['t-shirt'];
+export const CONCEPT_CATEGORY_IDS: readonly string[] = CONCEPT_TEMPLATES.flatMap((template) => [...template.categoryIds]);
 
 export function isConceptTemplateId(id: string): boolean {
-  return id === CONCEPT_TEMPLATE_ID;
+  return CONCEPT_TEMPLATES.some((template) => template.id === id);
 }
 
 export function isConceptCategory(categoryId: string): boolean {
   return CONCEPT_CATEGORY_IDS.includes(categoryId);
+}
+
+export function getConceptTemplateDef(id: string): ConceptTemplateDef | undefined {
+  return CONCEPT_TEMPLATES.find((template) => template.id === id);
+}
+
+export function conceptTemplateIdForCategory(categoryId: string): string | null {
+  return CONCEPT_TEMPLATES.find((template) => template.categoryIds.includes(categoryId))?.id ?? null;
+}
+
+export function isConceptPairValid(templateId: string, categoryId: string): boolean {
+  return getConceptTemplateDef(templateId)?.categoryIds.includes(categoryId) ?? false;
+}
+
+export function isNonTshirtConceptTemplateId(id: string): boolean {
+  return isConceptTemplateId(id) && id !== CONCEPT_TEMPLATE_ID;
+}
+
+export function conceptPairErrorMessage(templateId: string, categoryId: string): string {
+  if (templateId === CONCEPT_TEMPLATE_ID) {
+    return 'The T-shirt concept template is only available for the T-shirt category';
+  }
+  const template = getConceptTemplateDef(templateId);
+  const categoryLabel = categoryId === 'wrapping-paper' ? 'Wrapping Paper' : categoryId;
+  return `The ${template?.label ?? 'Concept'} concept template is only available for the ${categoryLabel} category`;
 }
 
 /** Shot structures. Phase 1 libraries use only 'single' (one continuous take per Muse generation). */

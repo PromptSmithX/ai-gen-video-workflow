@@ -18,7 +18,7 @@ import {
   isProviderAcceptingJobs,
   buildCreateJobPayload,
 } from './create-video-logic';
-import { isConceptCategory, isConceptTemplateId, type CreativePlan, type ConceptView } from '@shared/concepts';
+import { CONCEPT_TEMPLATES, isConceptCategory, isConceptTemplateId, type CreativePlan, type ConceptView } from '@shared/concepts';
 
 export { makeTemplateKey } from './create-video-logic';
 
@@ -415,6 +415,24 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
       defaultNonCalendarKey: defaultNonCalendarTemplateKey,
     });
     setSelectedTemplateKey(nextTemplateKey);
+  };
+
+  const simpleConceptChoices = simple
+    ? CONCEPT_TEMPLATES.map((definition) => {
+        const category = categories.find((candidate) => candidate.id === definition.categoryIds[0]);
+        const template = findConceptTemplate(templates, definition.id);
+        return category && template ? { definition, category, template } : null;
+      }).filter((choice): choice is NonNullable<typeof choice> => choice !== null)
+    : [];
+
+  const handleSimpleProductChange = (templateId: string) => {
+    const choice = simpleConceptChoices.find((candidate) => candidate.definition.id === templateId);
+    if (!choice) return;
+    setSelectedCategoryId(choice.category.id);
+    setSelectedTemplateKey(makeTemplateKey(choice.template));
+    setConceptSeed(generateConceptSeed());
+    setLastConceptPlan(null);
+    setLastConceptView(null);
   };
 
   // Provider readiness
@@ -857,6 +875,20 @@ export function CreateVideo({ isAdmin = true, providerStatus, onJobCreated }: Cr
             </div>
 
             {/* Category Select */}
+            {simple && simpleConceptChoices.length > 1 && (
+              <div className="segmented-control" data-testid="simple-product-toggle">
+                {simpleConceptChoices.map((choice) => (
+                  <button
+                    key={choice.definition.id}
+                    type="button"
+                    aria-pressed={selectedTemplate?.id === choice.definition.id}
+                    onClick={() => handleSimpleProductChange(choice.definition.id)}
+                  >
+                    {choice.definition.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {!simple && <div className="form-group">
               <label htmlFor="category-select">{en.create.form.category} *</label>
               <select

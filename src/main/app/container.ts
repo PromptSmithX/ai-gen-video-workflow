@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { safeStorage } from 'electron';
-import { CONCEPT_TEMPLATE_ID } from '@shared/concepts';
 import { nextDatedSku } from '@shared/domain';
 import type { AdminSettings, AppConfig, BundledResources } from '@shared/config';
 import type { DiagnosticsPreview, PlatformCompatibility, ProviderStatus } from '@shared/ipc';
@@ -14,6 +13,7 @@ import { isAdmin, loadConfig, readEffectiveEnv } from '../infra/config';
 import { openDatabase } from '../infra/db';
 import { buildDiagnostics } from '../infra/diagnostics';
 import { createLogger } from '../infra/logging';
+import { applyConceptSettings } from './concept-settings';
 import { createMediaLibrary } from '../infra/media';
 import { createElectronBoardRenderer, createElectronImageEncoder } from '../infra/media/electron-image-encoder';
 import {
@@ -83,6 +83,7 @@ export class AppContainer {
   /** Present when POD starts and provisions the bundled Muse4AI itself. */
   readonly muse4ai: Muse4aiSupervisor | null;
   private readonly bundle: BundledResources;
+
 
   constructor(opts: CreateContainerOpts) {
     this.appVersion = opts.appVersion ?? '0.1.0';
@@ -166,12 +167,17 @@ export class AppContainer {
       requiredMontageClips: 3,
       adminDir: adminPromptsDir,
       companyMasterPath: this.config.promptMasterPath,
-      conceptHistory: () => this.db.jobs.listRecentCreativePlans(CONCEPT_TEMPLATE_ID, 200),
+      conceptHistory: (templateId) => this.db.jobs.listRecentCreativePlans(templateId, 200),
     });
-    this.prompts.setConceptWeights(adminSettings.conceptWeights ?? null);
-    this.prompts.setConceptMultiShotShare(adminSettings.conceptMultiShotShare ?? null);
-    if (this.prompts.conceptLibraryWarning) {
-      this.logger.warn('concept_library_warning', { message: this.prompts.conceptLibraryWarning });
+    applyConceptSettings(this.prompts, adminSettings);
+    for (const [templateId, message] of Object.entries(this.prompts.conceptLibraryWarnings)) {
+      this.logger.warn('concept_library_warning', { templateId, message });
+    }
+    for (const [templateId, weights] of Object.entries(adminSettings.conceptWeightsByTemplate ?? {})) {
+      this.prompts.setConceptWeights(weights, templateId);
+    }
+    for (const [templateId, share] of Object.entries(adminSettings.conceptMultiShotShareByTemplate ?? {})) {
+      this.prompts.setConceptMultiShotShare(share, templateId);
     }
 
     // 8. Muse Provider
@@ -288,7 +294,9 @@ export class AppContainer {
       defaultTemplateId: stored.defaultTemplateId ?? null,
       defaultTemplateVersion: stored.defaultTemplateVersion ?? null,
       conceptWeights: stored.conceptWeights ?? null,
+      conceptWeightsByTemplate: stored.conceptWeightsByTemplate ?? null,
       conceptMultiShotShare: stored.conceptMultiShotShare ?? null,
+      conceptMultiShotShareByTemplate: stored.conceptMultiShotShareByTemplate ?? null,
     };
   }
 
@@ -304,7 +312,9 @@ export class AppContainer {
       defaultTemplateId: input.defaultTemplateId !== undefined ? input.defaultTemplateId : current.defaultTemplateId ?? null,
       defaultTemplateVersion: input.defaultTemplateVersion !== undefined ? input.defaultTemplateVersion : current.defaultTemplateVersion ?? null,
       conceptWeights: input.conceptWeights !== undefined ? input.conceptWeights : current.conceptWeights ?? null,
+      conceptWeightsByTemplate: input.conceptWeightsByTemplate !== undefined ? input.conceptWeightsByTemplate : current.conceptWeightsByTemplate ?? null,
       conceptMultiShotShare: input.conceptMultiShotShare !== undefined ? input.conceptMultiShotShare : current.conceptMultiShotShare ?? null,
+      conceptMultiShotShareByTemplate: input.conceptMultiShotShareByTemplate !== undefined ? input.conceptMultiShotShareByTemplate : current.conceptMultiShotShareByTemplate ?? null,
     };
 
     this.db.settings.set('admin_settings', updated);
@@ -339,8 +349,7 @@ export class AppContainer {
       }
     }
 
-    this.prompts.setConceptWeights(updated.conceptWeights ?? null);
-    this.prompts.setConceptMultiShotShare(updated.conceptMultiShotShare ?? null);
+    applyConceptSettings(this.prompts, updated);
 
     return updated;
   }
