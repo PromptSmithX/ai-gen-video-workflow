@@ -421,7 +421,6 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
   evaluatePatchAvailability();
 
   const renderConceptPlan = (args: RenderArgs, plan: CreativePlan): RenderedPrompt => {
-    activate(plan.libraryId);
     if (!isMontagePlan(plan)) {
       const body = composeConceptBody(loadedLib!, plan, getPresetBody(plan.modeId));
       const rendered = renderPrompt({
@@ -499,6 +498,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
 
     listTemplates(): PromptTemplateSummary[] {
+      const previousTemplateId = activeTemplateId;
       // Return summaries sorted by id, then by version
       const list: PromptTemplateSummary[] = templates
         .map((t) => ({
@@ -549,10 +549,12 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         });
       }
 
+      activate(previousTemplateId);
       return list;
     },
 
     getTemplate(id: string, version?: string): PromptTemplate {
+      const previousTemplateId = activeTemplateId;
       if (isConceptTemplateId(id)) {
         activate(id);
         if (!loadedLib) {
@@ -564,7 +566,7 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
             `Template "${id}" (version: ${version}) was not found`,
           );
         }
-        return {
+        const result: PromptTemplate = {
           id,
           version: loadedLib.manifest.version,
           title: loadedLib.manifest.title,
@@ -575,6 +577,8 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           note: loadedLib.manifest.note ?? null,
           body: generateOverviewBody(loadedLib.manifest, conceptWeights, opts.requiredMontageClips ? 100 : conceptMultiShotShare),
         };
+        activate(previousTemplateId);
+        return result;
       }
 
       let target: StoredTemplate | undefined;
@@ -627,6 +631,14 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         // and concept with those checks. Never re-plan a supplied plan.
         if (args.concept?.plan) {
           const plan = args.concept.plan;
+          if (plan.libraryId !== args.templateId) {
+            return {
+              text: '', chars: 0, maxChars: args.maxChars,
+              templateId: args.templateId, templateVersion: args.templateVersion ?? 'unknown',
+              isPlaceholder: true, quality: { passed: false, checks: [] },
+              errors: ['CONCEPT_PLAN_LIBRARY_MISMATCH'],
+            };
+          }
           activate(plan.libraryId);
           const structureChecks = validatePlanStructure(loadedLib, plan, isModeAvailable, isScriptAvailable);
           if (opts.requiredMontageClips && plan.montage?.clips.length !== opts.requiredMontageClips) {
@@ -902,9 +914,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
           text,
           chars: 0,
           maxChars,
-          templateId: activeTemplateId,
-          templateVersion: loadedLib?.manifest.version ?? 'unknown',
-          isPlaceholder: loadedLib?.manifest.placeholder ?? true,
+          templateId: '',
+          templateVersion: 'unknown',
+          isPlaceholder: true,
           quality: { passed: false, checks: [] },
           errors: ['Montage prompt must contain every clip marker in order'],
         };
@@ -919,9 +931,9 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
         text,
         chars: Math.max(...parts.map((part) => part.length)),
         maxChars,
-        templateId: activeTemplateId,
-        templateVersion: loadedLib?.manifest.version ?? 'unknown',
-        isPlaceholder: loadedLib?.manifest.placeholder ?? true,
+        templateId: '',
+        templateVersion: 'unknown',
+        isPlaceholder: true,
         quality: { passed: rs.every((result) => result.quality.passed), checks },
         errors,
       };
@@ -1047,8 +1059,11 @@ export function createPromptService(opts: CreatePromptServiceOptions): PromptSer
     },
 
     describeConcept(plan: CreativePlan): ConceptDescription | null {
+      const previousTemplateId = activeTemplateId;
       const library = activate(plan.libraryId);
-      return library ? describePlan(library, plan) : null;
+      const result = library ? describePlan(library, plan) : null;
+      activate(previousTemplateId);
+      return result;
     },
   };
 }
