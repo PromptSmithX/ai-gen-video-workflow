@@ -11,14 +11,16 @@
  * prompt template verbatim (company Master V3.2) plus a short cast/scene variation block.
  *
  * Library layout (see docs/prompts/tshirt-concepts.md): `<dir>/library.json` (ConceptLibraryManifestSchema) plus the
- * markdown files it references. Company library: `prompts/company/concepts/tshirt/` (gitignored, proprietary);
- * tracked placeholder: `prompts/concepts/tshirt/`.
+ * markdown files it references. One library per entry of CONCEPT_TEMPLATES (T-shirt, wrapping paper, blanket):
+ * company library `prompts/company/concepts/<dir>/` (gitignored, proprietary), tracked placeholder
+ * `prompts/concepts/<dir>/`.
  */
 import { z } from 'zod';
 
 /** Virtual template id. Listed by the PromptService only when a concept library is loaded. */
 export const CONCEPT_TEMPLATE_ID = 'tshirt-concepts';
 export const GIFTWRAP_CONCEPT_TEMPLATE_ID = 'giftwrap-concepts';
+export const BLANKET_CONCEPT_TEMPLATE_ID = 'blanket-concepts';
 
 export interface ConceptTemplateDef {
   /** Template id = library.json `id`. */
@@ -34,7 +36,16 @@ export interface ConceptTemplateDef {
 export const CONCEPT_TEMPLATES: readonly ConceptTemplateDef[] = [
   { id: CONCEPT_TEMPLATE_ID, dir: 'tshirt', categoryIds: ['t-shirt'], label: 'T-shirt' },
   { id: GIFTWRAP_CONCEPT_TEMPLATE_ID, dir: 'giftwrap', categoryIds: ['wrapping-paper'], label: 'Wrapping paper' },
+  { id: BLANKET_CONCEPT_TEMPLATE_ID, dir: 'blanket', categoryIds: ['blanket', 'woven-blanket'], label: 'Blanket' },
 ];
+
+/** Category labels used in concept pair error messages. */
+const CONCEPT_CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  't-shirt': 'T-shirt',
+  'wrapping-paper': 'Wrapping Paper',
+  blanket: 'Blanket',
+  'woven-blanket': 'Woven Blanket',
+};
 
 /** Category ids whose default template is the concept template. Every other category keeps its current default. */
 export const CONCEPT_CATEGORY_IDS: readonly string[] = CONCEPT_TEMPLATES.flatMap((template) => [...template.categoryIds]);
@@ -68,7 +79,8 @@ export function conceptPairErrorMessage(templateId: string, categoryId: string):
     return 'The T-shirt concept template is only available for the T-shirt category';
   }
   const template = getConceptTemplateDef(templateId);
-  const categoryLabel = categoryId === 'wrapping-paper' ? 'Wrapping Paper' : categoryId;
+  const ownCategoryId = template?.categoryIds[0] ?? categoryId;
+  const categoryLabel = CONCEPT_CATEGORY_LABELS[ownCategoryId] ?? ownCategoryId;
   return `The ${template?.label ?? 'Concept'} concept template is only available for the ${categoryLabel} category`;
 }
 

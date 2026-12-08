@@ -13,6 +13,15 @@ describe('concept-guard', () => {
     expect(() => assertConceptCategory('giftwrap-concepts', 't-shirt')).toThrow(/Wrapping paper/);
     expect(() => assertConceptCategory('tshirt-concepts', 'wrapping-paper')).toThrow('The T-shirt concept template is only available for the T-shirt category');
   });
+  it('rejects blanket-concepts with another category and other concept templates with blanket', () => {
+    expect(() => assertConceptCategory('blanket-concepts', 'blanket')).not.toThrow();
+    expect(() => assertConceptCategory('blanket-concepts', 'woven-blanket')).not.toThrow();
+    expect(() => assertConceptCategory('tshirt-concepts', 'woven-blanket')).toThrow(PodError);
+    expect(() => assertConceptCategory('blanket-concepts', 't-shirt')).toThrow('The Blanket concept template is only available for the Blanket category');
+    expect(() => assertConceptCategory('blanket-concepts', 'wrapping-paper')).toThrow(PodError);
+    expect(() => assertConceptCategory('giftwrap-concepts', 'blanket')).toThrow('The Wrapping paper concept template is only available for the Wrapping Paper category');
+    expect(() => assertConceptCategory('tshirt-concepts', 'blanket')).toThrow(PodError);
+  });
   const dummyPlan: CreativePlan = {
     libraryId: 'tshirt-concepts',
     libraryVersion: '1.0.0',

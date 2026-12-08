@@ -35,6 +35,8 @@ import { canUseSavedClips, jobStateLabel, savedMontageResult } from '@shared/par
 import {
   CONCEPT_TEMPLATE_ID,
   GIFTWRAP_CONCEPT_TEMPLATE_ID,
+  BLANKET_CONCEPT_TEMPLATE_ID,
+  isConceptTemplateId,
   type ConceptDescription,
   type ConceptModeSummary,
   type ConceptView,
@@ -65,6 +67,19 @@ const INITIAL_TEMPLATES: PromptTemplate[] = [
     createdAt: '2026-11-26T00:00:00.000Z',
     note: 'PLACEHOLDER - Dynamic composition from giftwrap concept library',
     body: 'A dynamic wrapping paper concept video for {{sku}}.',
+    conceptModes: FAKE_CONCEPT_MODES,
+    conceptShotMix: { defaultShare: 70, share: 70, montage: false },
+  },
+  {
+    id: BLANKET_CONCEPT_TEMPLATE_ID,
+    version: '1.0.0',
+    title: 'Blanket Concept Composer',
+    isPlaceholder: true,
+    source: 'builtin',
+    isDefault: true,
+    createdAt: '2026-12-07T00:00:00.000Z',
+    note: 'PLACEHOLDER - Dynamic composition from blanket concept library',
+    body: 'A dynamic blanket concept video for {{sku}}.',
     conceptModes: FAKE_CONCEPT_MODES,
     conceptShotMix: { defaultShare: 70, share: 70, montage: false },
   },
@@ -584,7 +599,7 @@ export class FakeApiStore {
               createdAt: t.createdAt,
               note: t.note,
             };
-            if (t.id === CONCEPT_TEMPLATE_ID || t.id === GIFTWRAP_CONCEPT_TEMPLATE_ID) {
+            if (isConceptTemplateId(t.id)) {
               const weights = this.settings.conceptWeights;
               summary.conceptModes = FAKE_CONCEPT_MODES.map((m) => ({
                 ...m,

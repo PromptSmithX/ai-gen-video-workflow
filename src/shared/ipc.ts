@@ -178,7 +178,7 @@ export const ValidatePromptInput = z.object({ text: z.string().max(MONTAGE_PROMP
 export const CategorySchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
   label: z.string().min(1).max(100),
-  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'gift-wrap', 'other']),
+  promptGroup: z.enum(['apparel', 'drinkware', 'home-decor', 'calendar', 'gift-wrap', 'blanket-fleece', 'blanket-woven', 'other']),
 });
 
 export const UpdateSettingsInput = z

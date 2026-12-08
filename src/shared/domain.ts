@@ -44,7 +44,7 @@ export interface Category {
   id: string;
   label: string;
   /** Prompt category snippet group (prompts/categories/<group>.md). */
-  promptGroup: 'apparel' | 'drinkware' | 'home-decor' | 'calendar' | 'gift-wrap' | 'other';
+  promptGroup: 'apparel' | 'drinkware' | 'home-decor' | 'calendar' | 'gift-wrap' | 'blanket-fleece' | 'blanket-woven' | 'other';
 }
 
 /** Default company-managed category list; admins may edit (stored in settings). */
@@ -56,9 +56,10 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'mug', label: 'Mug', promptGroup: 'drinkware' },
   { id: 'pillow', label: 'Pillow', promptGroup: 'home-decor' },
   { id: 'poster', label: 'Poster', promptGroup: 'home-decor' },
-  { id: 'blanket', label: 'Blanket', promptGroup: 'home-decor' },
   { id: 'desk-calendar', label: 'Desk Calendar', promptGroup: 'calendar' },
   { id: 'wrapping-paper', label: 'Wrapping Paper', promptGroup: 'gift-wrap' },
+  { id: 'blanket', label: 'Blanket (fleece)', promptGroup: 'blanket-fleece' },
+  { id: 'woven-blanket', label: 'Blanket (woven)', promptGroup: 'blanket-woven' },
 ];
 
 /**
