@@ -18,7 +18,7 @@ File cài **chưa được ký số**, nên Windows sẽ cảnh báo. Trước k
 bản được gửi cho bạn. Mở PowerShell tại thư mục chứa file và chạy:
 
 ```powershell
-Get-FileHash ".\POD Video Studio Setup 0.2.8.exe" -Algorithm SHA256
+Get-FileHash ".\POD Video Studio Setup 0.2.9.exe" -Algorithm SHA256
 ```
 
 Đối chiếu chuỗi hiện ra với chuỗi người gửi đưa cho bạn. **Khác nhau thì đừng cài, báo lại ngay.**
@@ -28,9 +28,17 @@ duy nhất để bạn an tâm là so mã băm.
 
 ## 1b. Nâng cấp từ bản cũ
 
-Cài 0.2.8 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
+Cài 0.2.9 đè lên bản đang có, **không cần gỡ**. Video, mã SKU và mọi dữ liệu cũ được giữ nguyên.
 
-Bản 0.2.8 thay đổi so với 0.2.7:
+Bản 0.2.9 thay đổi so với 0.2.8:
+
+- **Video chăn trông thật hơn:** da người tự nhiên, không bị làm mịn; phòng có đồ đạc đời thường và bóng đổ thật;
+  người và chăn cử động ở tốc độ bình thường thay vì gần như đứng hình; camera cầm tay ổn định như quay bằng điện
+  thoại.
+- Cách dùng không đổi: vẫn chọn **Blanket** rồi chọn **Fleece** hoặc **Woven**. Video T-shirt và giấy gói quà vẫn
+  làm y như trước.
+
+Bản 0.2.8 (nếu bạn còn ở 0.2.7):
 
 - **Thêm loại sản phẩm chăn (Blanket).** Mục **Product** trên màn hình tạo video giờ có ba nút: **T-shirt**,
   **Wrapping paper** và **Blanket**. Nút đang chọn được tô xanh và có dấu ✓, và dòng chữ bên dưới ghi rõ bạn đang
@@ -67,7 +75,7 @@ app ghép lại từ các clip đã có và **không dùng thêm lượt Muse n�
 
 ## 2. Cài
 
-1. Mở file `POD Video Studio Setup 0.2.8.exe`.
+1. Mở file `POD Video Studio Setup 0.2.9.exe`.
 2. Windows hiện **"Windows protected your PC"** → bấm **More info** → **Run anyway**.
 3. Trình cài chạy, chọn được thư mục cài. Không cần quyền quản trị máy.
 
